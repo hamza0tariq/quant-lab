@@ -35,7 +35,7 @@ sudo systemctl enable --now quantlab-api quantlab-mcp quantlab-export.timer
 | `QUANT_LAB_CONTROL_DB` | control DB path (overrides state dir) |
 | `QUANT_LAB_RESULTS_DIR` | validation output root (`<dir>/<job_id>/…`) |
 | `QUANT_LAB_LEDGER_DB` | shared engine ledger DB (one ledger for all jobs) |
-| `QUANT_LAB_DATA_DIR` | candle data dir (Drive-synced payloads) |
+| `QUANT_LAB_DATA_DIR` | candle payload dir — must point at the `cleaned/` folder itself (loader resolves catalog basenames directly inside it) |
 | `QUANT_LAB_EXPORT_DIR` | nightly export root |
 | `QUANT_LAB_API_KEY` | `X-API-Key` for `/api/*`, `/jobs*`, `/mcp` |
 | `QUANT_LAB_DASH_USER` / `QUANT_LAB_DASH_PASSWORD` | HTTP Basic for dashboard pages |
