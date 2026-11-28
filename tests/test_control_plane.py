@@ -186,9 +186,16 @@ def test_candidate_detail_and_404(client):
 
 
 def test_jobspec_validation_rejects_bad_tif(client):
+    # TIF is a testable parameter (owner ruling 2026-11-29): tif=6 is
+    # accepted (flagged D-14b downstream); only non-positive TIF rejects.
     resp = client.post("/jobs/validate", headers=auth(), json={
         "candidate_id": "FAKE_STRAT_001", "order_type": "limit",
-        "limit_tif_bars": 6,
+        "limit_tif_bars": 6, "owner_approved": True,
+    })
+    assert resp.status_code == 202
+    resp = client.post("/jobs/validate", headers=auth(), json={
+        "candidate_id": "FAKE_STRAT_001", "order_type": "limit",
+        "limit_tif_bars": 0, "owner_approved": True,
     })
     assert resp.status_code == 422
     # Unknown fields rejected too.

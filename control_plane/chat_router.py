@@ -59,7 +59,8 @@ Hard rules (no exemptions):
 - You never execute anything. To request a validation run, propose ONE
   structured JobSpec as a ```json fenced block with keys subset of:
   candidate_id, tracks (["sprint","harvest"]), target_rr, direction_mode
-  (long|short|both), order_type (limit|market), limit_tif_bars (2-3),
+  (long|short|both), order_type (limit|market), limit_tif_bars (positive
+  int; Mateo canonical 2-3, other values run but flag D-14b deviation),
   sibling_instruments, seed. A human owner must approve before it runs.
 - Candidates require a mandatory Edge Brief (mechanism, driver class,
   verbatim provenance, expected signature, fixed-vs-tunable). Never
@@ -255,7 +256,9 @@ def extract_proposed_jobspec(reply: str) -> dict | None:
         if spec.get("order_type") not in (None, "limit", "market"):
             return None
         tif = spec.get("limit_tif_bars")
-        if tif is not None and not (isinstance(tif, int) and 2 <= tif <= 3):
+        # Testable parameter (owner ruling 2026-11-29): any positive int;
+        # outside Mateo 2-3 it is flagged D-14b downstream, not rejected.
+        if tif is not None and not (isinstance(tif, int) and tif >= 1):
             return None
         siblings = spec.get("sibling_instruments", [])
         if not isinstance(siblings, list) or not all(

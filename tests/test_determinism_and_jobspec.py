@@ -49,10 +49,18 @@ def test_job_spec_validation():
         JobSpec("S", "F", "NAS100", "M15", direction_mode="sideways")
     with pytest.raises(ValueError):
         JobSpec("S", "F", "NAS100", "M15", order_type="iceberg")
+    # TIF is a testable parameter (owner ruling 2026-11-29): any positive
+    # int accepted; outside Mateo 2-3 it is flagged, not rejected.
+    dev = JobSpec("S", "F", "NAS100", "M15", order_type="limit", limit_tif_bars=10)
+    assert dev.limit_tif_bars == 10
+    assert dev.mateo_tif_deviation is True
+    assert any("D-14b" in d for d in dev.mateo_deviations())
     with pytest.raises(ValueError):
-        JobSpec("S", "F", "NAS100", "M15", order_type="limit", limit_tif_bars=10)
+        JobSpec("S", "F", "NAS100", "M15", order_type="limit", limit_tif_bars=0)
     ok = JobSpec("S", "F", "NAS100", "M15", order_type="limit", limit_tif_bars=2)
     assert ok.limit_tif_bars == 2
+    assert ok.mateo_tif_deviation is False
+    assert ok.mateo_deviations() == []
 
 
 def test_job_spec_variants_count_toward_k():

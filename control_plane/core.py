@@ -361,6 +361,16 @@ def run_dual_track_subprocess(candidate_file: Path, out_dir: Path,
         "--candidate", str(candidate_file),
         "--out", str(out_dir),
     ]
+    # Variant overrides from the job spec (§41): without these every API
+    # variant would silently run the candidate's native config.
+    if jobspec.get("order_type"):
+        cmd += ["--order-type", str(jobspec["order_type"])]
+    if jobspec.get("limit_tif_bars") is not None:
+        cmd += ["--limit-tif-bars", str(int(jobspec["limit_tif_bars"]))]
+    if jobspec.get("direction_mode"):
+        cmd += ["--direction-mode", str(jobspec["direction_mode"])]
+    for sib in jobspec.get("sibling_instruments") or []:
+        cmd += ["--sibling", str(sib)]
     ledger = engine_ledger_path()
     if ledger is not None:
         cmd += ["--ledger", str(ledger)]

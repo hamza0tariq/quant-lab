@@ -168,10 +168,11 @@ class JobSpec(BaseModel):
 
     @model_validator(mode="after")
     def _tif_valid(self):
-        # Mateo maker doctrine: limit TIF is 2-3 bars. Any declared
-        # limit_tif_bars outside 2-3 is rejected (fail-closed).
-        if self.limit_tif_bars is not None and not (2 <= self.limit_tif_bars <= 3):
-            raise ValueError("limit_tif_bars must be 2-3 bars for maker limit orders")
+        # TIF is a testable parameter (owner ruling 2026-11-29): any
+        # positive int accepted. Outside Mateo's 2-3 band it runs but is
+        # flagged as a D-14b deviation in the scorecard (never silently).
+        if self.limit_tif_bars is not None and self.limit_tif_bars < 1:
+            raise ValueError("limit_tif_bars must be a positive int")
         # Owner gate (plan §42): no autonomous validation runs.
         if self.owner_approved is not True:
             raise ValueError(

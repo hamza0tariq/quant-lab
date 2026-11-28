@@ -92,15 +92,21 @@ def catalog_checksum(catalog_id: str | None) -> str | None:
     return None
 
 
-def track_descriptor(fm: dict, spec, track: str) -> dict:
+def track_descriptor(fm: dict, spec, track: str, overrides: dict | None = None) -> dict:
+    overrides = overrides or {}
     track_block = fm.get(track) or {}
     target_rr = track_block.get("target_rr")
     rules = fm.get("rules") or {}
     base_params, grid = flatten_params(fm.get("parameters") or {})
     direction_raw = str(fm.get("direction") or "BOTH").upper()
     direction_mode = {"LONG": "long", "SHORT": "short"}.get(direction_raw, "both")
+    if overrides.get("direction_mode"):
+        direction_mode = str(overrides["direction_mode"]).lower()
+        direction_raw = direction_mode.upper()
     entry_exec = str(rules.get("entry_execution") or "").lower()
     order_type = "limit" if "limit" in entry_exec else "market"
+    if overrides.get("order_type"):
+        order_type = str(overrides["order_type"]).lower()
     max_hold = track_block.get("max_holding_bars") or rules.get("max_holding_bars")
 
     params = dict(base_params)
@@ -130,14 +136,29 @@ def track_descriptor(fm: dict, spec, track: str) -> dict:
         "target_rr": float(target_rr) if target_rr is not None else None,
         "direction_mode": direction_mode,
         "order_type": order_type,
-        "limit_tif_bars": int(rules.get("tif_bars") or 3),
-        "sibling_instruments": list(spec.sister_assets or []),
+        "limit_tif_bars": int(overrides.get("limit_tif_bars") or rules.get("tif_bars") or 3),
+        "sibling_instruments": list(overrides.get("sibling_instruments") or spec.sister_assets or []),
         "prior_exposure_e1": False,
         "track": track,
     }
 
 
-def fill_scorecard(template: dict, result: dict, fm: dict, track: str, run_id: str) -> dict:
+def mateo_deviations_for(descriptor: dict) -> list[str]:
+    """Declared Mateo deviations for this run (flagged, never silent)."""
+    devs: list[str] = []
+    if descriptor.get("order_type") == "limit":
+        tif = int(descriptor.get("limit_tif_bars") or 3)
+        if not (2 <= tif <= 3):
+            devs.append(
+                f"D-14b: limit_tif_bars={tif} outside Mateo maker TIF band "
+                "[2, 3] (accepted as testable parameter, owner ruling "
+                "2026-11-29; flagged, not conformant)"
+            )
+    return devs
+
+
+def fill_scorecard(template: dict, result: dict, fm: dict, track: str, run_id: str,
+                   descriptor: dict | None = None) -> dict:
     sc = json.loads(json.dumps(template))  # deep copy
     metrics = result.get("metrics") or {}
     track_block = fm.get(track) or {}
@@ -164,6 +185,14 @@ def fill_scorecard(template: dict, result: dict, fm: dict, track: str, run_id: s
     sc["rejection_class"] = (
         ",".join(result.get("reason_codes") or []) or None
     ) if label != "QUALIFIED" else None
+    if descriptor is not None:
+        sc["execution"] = {
+            "order_type": descriptor.get("order_type"),
+            "limit_tif_bars": descriptor.get("limit_tif_bars"),
+            "direction_mode": descriptor.get("direction_mode"),
+            "sibling_instruments": descriptor.get("sibling_instruments"),
+        }
+        sc["mateo_deviations"] = mateo_deviations_for(descriptor)
 
     geo = sc.get("geometry") or {}
     geo.update({
@@ -207,7 +236,21 @@ def main(argv=None) -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--ledger", default=None,
                     help="engine ledger DB path (default: <out>/ledger.db)")
+    ap.add_argument("--order-type", choices=["limit", "market"], default=None,
+                    help="override candidate entry execution (variant testing)")
+    ap.add_argument("--limit-tif-bars", type=int, default=None,
+                    help="override limit TIF in bars (testable parameter; "
+                         "outside Mateo 2-3 flags D-14b deviation)")
+    ap.add_argument("--direction-mode", choices=["long", "short", "both"], default=None)
+    ap.add_argument("--sibling", action="append", default=None,
+                    help="sibling instrument (repeatable); overrides candidate sister_assets")
     args = ap.parse_args(argv)
+    overrides = {
+        "order_type": args.order_type,
+        "limit_tif_bars": args.limit_tif_bars,
+        "direction_mode": args.direction_mode,
+        "sibling_instruments": args.sibling,
+    }
 
     from quant_core.validation.strategy_spec import parse_candidate_content
     from quant_core.validation.universal_pipeline import UniversalValidationPipeline
@@ -231,7 +274,7 @@ def main(argv=None) -> int:
         cand_out.mkdir(parents=True, exist_ok=True)
         summary = {"strategy_id": spec.strategy_id, "candidate": str(cand_path)}
         for track in TRACKS:
-            descriptor = track_descriptor(fm, spec, track)
+            descriptor = track_descriptor(fm, spec, track, overrides)
             run_id = uuid.uuid4().hex[:12]
             try:
                 result = pipeline.validate_strategy(descriptor)
@@ -250,8 +293,17 @@ def main(argv=None) -> int:
                 f"Verdict: {result.get('final_label', 'UNKNOWN')}\n\n"
                 f"Reason codes: {result.get('reason_codes')}\n"
             )
+            devs = mateo_deviations_for(descriptor)
+            dossier += (
+                "\n\n---\n\n## Execution variant (this run)\n\n"
+                f"- order_type: `{descriptor.get('order_type')}`\n"
+                f"- limit_tif_bars: `{descriptor.get('limit_tif_bars')}`\n"
+                f"- direction_mode: `{descriptor.get('direction_mode')}`\n"
+                f"- sibling_instruments: `{descriptor.get('sibling_instruments')}`\n"
+                f"- mateo_deviations: `{devs if devs else 'none'}`\n"
+            )
             (cand_out / f"dossier.{track}.md").write_text(dossier)
-            sc = fill_scorecard(templates[track], result, fm, track, run_id)
+            sc = fill_scorecard(templates[track], result, fm, track, run_id, descriptor)
             (cand_out / f"scorecard.{track}.json").write_text(json.dumps(sc, indent=2))
             summary[f"status_{track}"] = sc[f"status_{track}"]
             summary[f"verdict_{track}"] = sc[f"verdict_{track}"]

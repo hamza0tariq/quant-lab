@@ -7,8 +7,11 @@ Every validation job declares, as first-class fields (not buried params):
   band constraint (edges are judged on robustness/profitability, not on
   membership in a 0.7R-2R band).
 - direction_mode: "long" | "short" | "both", with per-direction reporting.
-- order_type: "limit" (maker, 2-3 bar TIF, non-fills reported) or
-  "market" (spread + slippage + latency charged).
+- order_type: "limit" (maker; limit_tif_bars is a TESTABLE parameter —
+  any positive int accepted per owner ruling 2026-11-29; TIF outside the
+  Mateo 2-3 bar band is accepted but flagged as a Mateo deviation
+  (D-14b), never silently; non-fills reported) or "market" (spread +
+  slippage + latency charged).
 - sibling_instruments: pre-declared sibling set for transfer validation.
 
 Every evaluated variant (geometry x direction x order x sibling) counts
@@ -36,7 +39,7 @@ class JobSpec:
     target_rr: Optional[float] = None  # any declared R; None = strategy default
     direction_mode: str = "both"  # long | short | both
     order_type: str = "market"  # market | limit
-    limit_tif_bars: int = 3  # 2-3 bars per Mateo maker doctrine
+    limit_tif_bars: int = 3  # testable param; Mateo canonical 2-3 (outside = D-14b deviation)
     sibling_instruments: List[str] = field(default_factory=list)
     parameters: Dict[str, Any] = field(default_factory=dict)
     parameter_grid: List[Dict[str, Any]] = field(default_factory=list)
@@ -50,8 +53,12 @@ class JobSpec:
         if ot not in ORDER_TYPES:
             raise ValueError(f"order_type must be market|limit, got {self.order_type!r}")
         self.order_type = ot
-        if ot == "limit" and not (2 <= int(self.limit_tif_bars) <= 3):
-            raise ValueError("limit_tif_bars must be 2-3 bars for maker limit orders")
+        # TIF is a testable parameter (owner ruling 2026-11-29): any
+        # positive int is accepted; outside Mateo's 2-3 band it is
+        # recorded as a deviation (see mateo_tif_deviation), not rejected.
+        if int(self.limit_tif_bars) < 1:
+            raise ValueError("limit_tif_bars must be a positive int")
+        self.limit_tif_bars = int(self.limit_tif_bars)
         # target_rr: deliberately NO band check (section 41).
         if self.target_rr is not None:
             self.target_rr = float(self.target_rr)
@@ -84,6 +91,21 @@ class JobSpec:
             parameters=params,
             parameter_grid=list(grid),
         )
+
+    @property
+    def mateo_tif_deviation(self) -> bool:
+        """True when a limit job's TIF is outside Mateo's 2-3 bar band (D-14b)."""
+        return self.order_type == "limit" and not (2 <= int(self.limit_tif_bars) <= 3)
+
+    def mateo_deviations(self) -> List[str]:
+        devs: List[str] = []
+        if self.mateo_tif_deviation:
+            devs.append(
+                f"D-14b: limit_tif_bars={int(self.limit_tif_bars)} outside Mateo "
+                "maker TIF band [2, 3] (accepted as testable parameter, owner "
+                "ruling 2026-11-29; flagged, not conformant)"
+            )
+        return devs
 
     def directions(self) -> List[str]:
         return list(DIRECTIONS) if self.direction_mode == "both" else [self.direction_mode]
@@ -138,6 +160,8 @@ class JobSpec:
             "direction_mode": self.direction_mode,
             "order_type": self.order_type,
             "limit_tif_bars": self.limit_tif_bars,
+            "mateo_tif_deviation": self.mateo_tif_deviation,
+            "mateo_deviations": self.mateo_deviations(),
             "sibling_instruments": list(self.sibling_instruments),
             "variant_count": self.variant_count(),
         }

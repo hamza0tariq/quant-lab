@@ -142,9 +142,14 @@ def test_limit_order_type_jobspec_and_fill_model():
         limit_tif_bars=3,
     )
     assert spec.order_type == "limit"
+    # TIF outside Mateo 2-3 is accepted as a testable parameter and
+    # flagged D-14b (owner ruling 2026-11-29), not rejected.
+    dev = JobSpec(strategy_id="X", family_id="F", symbol="EURUSD",
+                  timeframe="M30", order_type="limit", limit_tif_bars=5)
+    assert dev.mateo_tif_deviation is True
     with pytest.raises(ValueError):
         JobSpec(strategy_id="X", family_id="F", symbol="EURUSD",
-                timeframe="M30", order_type="limit", limit_tif_bars=5)
+                timeframe="M30", order_type="limit", limit_tif_bars=0)
     # Non-fill reporting: limit never touched within TIF -> explicit no-fill.
     highs = np.array([100.1, 100.2, 100.15])
     lows = np.array([99.9, 99.95, 99.92])
