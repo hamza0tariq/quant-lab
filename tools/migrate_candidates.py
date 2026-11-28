@@ -769,8 +769,19 @@ def build_candidate(raw, merged_variants, dataset_stems, registered_at):
 
     # Sprint/Harvest geometry: variant files first, else base target as-is
     # is NOT copied into both tracks (that would invent a profile).
+    # Per plan §40 (owner addendum 2026-11-28): a profile with no source geometry
+    # gets its target_rr + risk fraction DERIVED from the Mateo geometry rules
+    # (plan §29/§40: Sprint 0.50-0.70R canonical 0.533R; Harvest 2.5-3.0R midpoint
+    # 2.75R) and quant_constants.yaml risk fractions (sprint 0.08 / harvest 0.05 of
+    # trailing buffer). Derived values are flagged derived:true with provenance —
+    # never silently invented. Edge-specific fields (stop, holding, flat time)
+    # are NOT derived; they stay null and keep the file in manual review.
+    DERIVED_GEOMETRY = {
+        "SPRINT": {"target_rr": 0.533, "risk_pct_of_buffer": 8.0},
+        "HARVEST": {"target_rr": 2.75, "risk_pct_of_buffer": 5.0},
+    }
     sprint = {"target_rr": None, "stop": None, "max_holding_bars": None,
-              "flat_time": None, "source": None}
+              "flat_time": None, "source": None, "derived": False}
     harvest = dict(sprint)
     for mode, prof in (("SPRINT", sprint), ("HARVEST", harvest)):
         v = merged_variants.get(mode)
@@ -782,10 +793,19 @@ def build_candidate(raw, merged_variants, dataset_stems, registered_at):
             prof["max_holding_bars"] = g.get("max_holding_bars")
             prof["flat_time"] = parse_flat_time(g.get("flat_raw"), assumptions)
             prof["source"] = v.prior_paths[0]
-    if sprint["target_rr"] is None:
-        assumptions.append("sprint profile: no Sprint geometry in source; explicit nulls (never invented)")
-    if harvest["target_rr"] is None:
-        assumptions.append("harvest profile: no Harvest geometry in source; explicit nulls (never invented)")
+        if prof["target_rr"] is None:
+            d = DERIVED_GEOMETRY[mode]
+            prof["target_rr"] = d["target_rr"]
+            prof["risk_pct_of_buffer"] = d["risk_pct_of_buffer"]
+            prof["derived"] = True
+            prof["provenance"] = ("derived_from_constants: target_rr + risk_pct_of_buffer "
+                                  "from Mateo geometry (plan §29/§40) and "
+                                  "skills/_shared/quant_constants.yaml risk fractions; "
+                                  "stop/holding/flat_time NOT derived (edge-specific)")
+            assumptions.append(
+                f"{mode.lower()} profile: no {mode.title()} geometry in source; "
+                "target_rr/risk derived from Mateo constants and flagged derived:true "
+                "(plan §40); stop/holding/flat_time remain null")
 
     # catalog id: only when a matching cleaned dataset file actually exists
     catalog_id = None
