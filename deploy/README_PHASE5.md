@@ -76,8 +76,9 @@ one-time Drive OAuth) or keep the Muse-side upload path.
 
 ## Owner items
 
-- Approve installing the five new timers + logrotate config on the VM
-  (commands above). Nothing here runs until the units are enabled.
+- ~~Approve installing the five new timers + logrotate config on the VM~~
+  — installed and enabled 2026-11-28; all six `quantlab-*` timers live
+  (see PHASE5_REPORT.md for trigger evidence).
 - Decide the Drive-sync route for exports (rclone on VM vs Muse-side upload).
 - The audit tool will report `gates_not_evaluated` notes for runs whose
   scorecard gates are all null (current runner behaviour: gates are template
