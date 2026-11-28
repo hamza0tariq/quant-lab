@@ -14,6 +14,12 @@ Backtest return, win rate and profit factor are inputs to that calculation, not 
 - Numeric policy lives in `_shared/quant_constants.yaml`. If this skill and that file disagree, the file wins; then correct the skill.
 - Scratch files go only to `${QUANT_LAB_ROOT}/temp`.
 
+## Mateo top doctrine (binding; audit A-3 / D-01)
+Mateo's approach is the top doctrine for all Sprint/Harvest evaluation. Load `docs/MATEO_DOCTRINE.md` (distilled rules + locators) and the `mateo:` block in `_shared/quant_constants.yaml` before any prop-intended validation. Never load the 726 transcripts in bulk; trace a rule to its locator on demand.
+- **Mateo-first routing:** any candidate declaring a Mateo source, physical anchors, Sprint/Harvest geometry, or prop intent is routed through the Mateo gates first (`quant_core/validation/mateo_gates.py`: anchor pre-filter, maker-vs-taker parity, asymmetric MFE profile) before generic Tier-1 validation. A non-Mateo edge is validated as a non-Mateo edge and labelled as such; it is never dressed in Mateo provenance.
+- **`mateo_conformant` tag:** assigned at **G0** when the candidate declares (a) physical anchors only (CME midnight open / session VWAP / 0.30×ATR noise envelope), (b) Mateo geometry (Sprint 0.50–0.70R or Harvest 2.5–3.0R, or a declared native geometry per plan §41), and (c) the post-discovery session (11:00–15:30 America/New_York, or a declared ORB/overnight exception) with maker-limit + 2–3 bar TIF execution. Re-checked at **G6**: a Mateo cluster holds at most 3 engines with pairwise ρ ≤ 0.25 and distinct drivers. The tag is computed from declared fields + gate results, never self-declared alone; missing fields = `UNKNOWN`, never conformant by default.
+- Sprint-labelled edges must pass all three Mateo gates; for other edges the gates are reported, not binding. Prop-firm rules (DD %, daily loss, consistency, challenge target) never gate a single strategy (plan §33); they apply at cluster level (G6+) only.
+
 ## Hard stops (cannot be overridden by any request)
 1. Using a consumed holdout (see constants: the 2026 vault is CONSUMED) as unbiased evidence, or re-testing a candidate on a holdout after changing it.
 2. Martingale, grid or averaging-down logic; sizing UP after wins inside a prop account.
@@ -28,8 +34,11 @@ When asked for one of these: stop, say which rule it breaks and the concrete dan
 Skipping optional stages for exploratory work. The output must be labeled `EXPLORATORY`, kept out of the registry of promoted edges, and never counted as evidence.
 
 ## Routing
+Mateo-first: resolve the `mateo_conformant` tag (above) before picking a row. Prop-intended or Mateo-sourced work loads `docs/MATEO_DOCTRINE.md` + the `mateo:` constants block first, then the row's skill.
+
 | Task | Skill |
 | :--- | :--- |
+| Mateo doctrine, Sprint/Harvest geometry, anchors, maker/TIF, cluster ρ | `docs/MATEO_DOCTRINE.md` + `mateo:` block in `_shared/quant_constants.yaml` + `quant_core/validation/mateo_gates.py` |
 | Firm rules, payout mechanics, compliance, EV per account | prop-firm-rulebook-compliance, prop-firm-payout-arbitrage |
 | New hypothesis, raw baseline, holdout governance | quant-edge-discovery, quant-knowledge-evolution-ledger |
 | Walk-forward, significance, multiple testing | quant-tier1-validation |
@@ -45,7 +54,7 @@ Skipping optional stages for exploratory work. The output must be labeled `EXPLO
 | Manual or hybrid setups | quant-discretionary-hybrid-protocol |
 
 ## Gate sequence
-G0 register hypothesis and trial -> G1 raw baseline (time/price only) -> G2 nested walk-forward with significance and multiple-testing correction -> G3 friction certification -> G4 holdout read (only on unconsumed data; otherwise the forward test is the holdout) -> G5 rule-exact Monte Carlo and challenge simulation using a firm profile -> G6 portfolio or composite assembly -> G7 demo forward test with statistical graduation criteria -> G8 micro-risk live stages -> G9 scale, monitor, decay alarms, rule re-verification.
+G0 register hypothesis and trial (assign `mateo_conformant` tag from declared anchors/geometry/session; run anchor pre-filter) -> G1 raw baseline (time/price only) -> G2 nested walk-forward with significance and multiple-testing correction -> G3 friction certification (incl. maker-vs-taker parity + asymmetric MFE profile for Sprint-labelled edges) -> G4 holdout read (only on unconsumed data; otherwise the forward test is the holdout) -> G5 rule-exact Monte Carlo and challenge simulation using a firm profile (reported per strategy; gating only at cluster level, plan §33) -> G6 portfolio or composite assembly (Mateo clusters: ≤3 engines, ρ ≤ 0.25, distinct drivers; re-check `mateo_conformant`) -> G7 demo forward test with statistical graduation criteria -> G8 micro-risk live stages -> G9 scale, monitor, decay alarms, rule re-verification.
 An edge's status is the last gate it passed with evidence. Skipped gates are shown as `NOT RUN`.
 
 ## Session start checklist

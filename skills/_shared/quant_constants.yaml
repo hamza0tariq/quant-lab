@@ -77,3 +77,78 @@ forward_test:                       # (policy)
   demo_min_trades_per_edge_for_graduation: 30
   slippage_tolerance_vs_model: 0.25   # live mean slippage may exceed modeled by at most 25 percent
   micro_risk_stages: [0.25, 0.50, 1.00]
+
+# ---------------------------------------------------------------------------
+# MATEO TOP DOCTRINE (binding; audit A-3 / D-01, D-02, D-07, D-14; plan §26 A-3)
+# Distilled rules + locators: docs/MATEO_DOCTRINE.md. This block is the
+# machine-readable form; on conflict this file wins (see header).
+# Scope: validation only. Freeze/pulse/DAY_LOCK/waterfall below are
+# dossier + cluster-level validation criteria, never execution instructions.
+# Per plan §33, prop-firm rules never gate a single strategy; they apply at
+# cluster level (G6+) only. Mateo geometry/session/anchor rules DO gate the
+# `mateo_conformant` tag and Sprint labelling.
+# D-14 conflict resolutions are documented inline at each key.
+mateo:
+  doctrine_doc: "docs/MATEO_DOCTRINE.md"
+  conformance_tag: "mateo_conformant"   # assigned at G0 from declared anchors/geometry/session; re-checked at G6 (cluster)
+  # --- Geometry (dual-track profiles; plan §29/§40/§41) ---
+  sprint:
+    target_r_canonical: 0.533           # 40pt TP / 75pt SL on NQ; lab-synthesis number (Complete Methodology Pillar 2), no verbatim transcript hit — see doctrine doc
+    target_r_band: [0.50, 0.70]         # D-14: band governs; 0.533R is the canonical point inside it
+    win_rate_min: 0.65                  # Sprint gate floor (doctrine target range 65-77%)
+    tp_vs_median_mfe: "at_or_below"     # TP must sit at/below empirical median MFE (gate: mateo_gates.asymmetric_mfe_profile)
+    trades_to_target: [4, 12]           # D-14: canonical velocity; optimizer claims of 38/58 trades rejected as proxy artefacts (audit D-10)
+    days_to_target: [3, 6]
+  harvest:
+    target_r_band: [2.50, 3.00]         # geometry reverses at funding; >3.0R is non-Mateo (audit D-13)
+    win_rate_typical: [0.52, 0.58]      # informational; Harvest gates on OOS expectancy CI + DD-in-% proof, not WR
+  geometry_freedom: "native geometry outside both bands is tested as-is and judged on robustness/profitability, never rejected for band membership alone (plan §41); it simply does not earn the Mateo Sprint/Harvest label"
+  # --- Session (index CFD; IANA tz always, plan §31) ---
+  session:
+    trade_window: {tz: "America/New_York", start: "11:00", end: "15:30"}   # D-14: 11:00 canonical; 10:30 Matio start is a production deviation, not doctrine
+    discovery_ban: {tz: "America/New_York", start: "09:30", end: "11:00"}
+    orb_exception: "declared_only"      # Overnight Bias ORB (Mateo Strategy 3) trades the open by design; exception must be declared in the candidate Edge Brief, never assumed
+    overnight_exception: "declared_only" # overnight engines (e.g. Fed drift 17:00 CT entry) declared likewise; swap cost model required
+  # --- Execution (validation fill models; plan §41) ---
+  execution:
+    order_type_canonical: "passive_limit"  # maker: resting limit at the anchor level
+    tif_bars: [2, 3]                       # D-14: 2-3 bars canonical; 6-bar Matio production TIF is a deviation. Unfilled after TIF = no trade, never an assumed fill
+    maker_taker_parity_required: true      # gate: mateo_gates.maker_taker_parity (binding for Sprint-labelled edges)
+  # --- Anchors (physical only; gate: mateo_gates.anchor_prefilter) ---
+  anchors:
+    physical_allowed: ["cme_midnight_open", "session_vwap", "noise_envelope_0.30atr"]
+    noise_factor_atr: 0.30              # envelope = CME midnight open +/- 0.30 x SMA15(daily ATR)
+    atr_period_daily: 15
+    banned_as_premise: ["rsi", "macd", "stochastic", "ma_cross", "bollinger", "smc_ict_subjective_levels"]
+    rule: "indicator-only premises cannot carry mateo_conformant (they may still validate as non-Mateo edges)"
+  # --- Portfolio / cluster (G6; audit D-02) ---
+  cluster:
+    max_engines: 3
+    max_pairwise_abs_corr_mateo: 0.25   # Mateo hurdle: rho <= 0.25 (code: clustering/correlation_matrix.py). D-14: 0.25 canonical; <=0.20 in cluster doc is a tighter variant, not the hurdle
+    max_pairwise_abs_corr_generic: 0.30 # generic diversification credit (portfolio block above); BOTH values explicit — Mateo clusters use 0.25, generic portfolios 0.30, hard cap 0.60 for all
+    min_combined_trades_per_day: 1.0    # strictly greater than 1.0 trade/day combined
+    distinct_drivers_required: true     # e.g. expansion / overnight inventory / VWAP absorption
+  # --- Sizing: SINGLE SPEC (audit D-07). Buffer-fraction is primary; % of
+  # nominal is a derived display value only, never an input. ---
+  sizing:
+    basis: "fraction_of_trailing_buffer"
+    sprint_fraction_of_buffer_max: 0.08   # = risk.per_trade_risk_max_fraction_of_trailing_buffer_sprint (kept in sync; this block is canonical for Mateo work)
+    harvest_fraction_of_buffer_max: 0.05  # = risk.per_trade_risk_max_fraction_of_trailing_buffer_harvest
+    vol_scale_clamp: [0.50, 1.00]         # never size UP (audit D-05); enforced in regimes/volatility_target.py
+    d07_resolution: "0.38% nominal (Complete Methodology) and 0.833% runway (Cluster Design) are superseded as inputs; on $10K/5% DD the buffer spec gives $40/trade Sprint (8% x $500). Nominal % may be reported as derived: fraction x buffer% (e.g. 0.08 x 5% = 0.40% nominal)."
+  # --- Daily / lifecycle criteria (dossier + cluster validation only) ---
+  lifecycle:
+    max_losses_per_account_per_day: 1   # DAY_LOCK basis (candidate max_losses_per_day)
+    freeze_at_target: true              # dossier criterion: at firm target, Sprint trading stops (BUFFER_FREEZE); 'padding the buffer' is a doctrine violation
+    compliance_pulse: {lot: 0.01, symbol_example: "EURUSD", duration_sec: 60}  # dossier criterion for minimum-day completion after freeze; validation-only record, not an execution order
+    waterfall: "one_loss_cascade"       # cluster criterion: signal to Primary only; on loss, cascade to Standby 1->2->3; PARALLEL_SYNDICATE (same signal to all accounts) is retired (audit D-08)
+    eval_target: "firm_profile_driven"  # D-14: +3% (AquaFunded) / +4% (Atmos Nova) / +6% ($50K docs) are firm examples, never a universal constant; the firm profile supplies the target
+  # --- Benching (dossier criteria; audit D-12 item 1) ---
+  benching:
+    bench_if_live_dd_exceeds_mc_percentile: 75   # live drawdown > Monte Carlo P75
+    bench_after_consecutive_failed_challenges: 2
+    unbench_rule: "shadow equity makes a new all-time high"
+    status: "criteria_only"             # recorded in dossiers; no live benching engine in validation-only scope (plan A-11: build or formally defer)
+  regimes:
+    states: ["trending_drift", "mean_reverting_balance", "high_vol_shock_no_trade"]
+    status: "doctrine_only"             # Mateo 3-state classifier not yet implemented (audit D-12); candidates declare regime filters explicitly, never assume this classifier exists
