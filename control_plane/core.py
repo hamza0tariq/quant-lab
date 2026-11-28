@@ -191,13 +191,31 @@ def parse_frontmatter(text: str) -> tuple[dict, str]:
     return fm, body
 
 
-def _candidate_files() -> list[Path]:
+def _candidate_entries() -> list[tuple[Path, str]]:
+    """(path, review_state) for every candidate file.
+
+    Top-level ``strategies/candidate/*.md`` are validator-passing
+    (``ready``); ``_manual_review/*.md`` are the Phase 0 manual-review
+    queue (``manual_review``). Both are real candidates in the registry
+    (227 total); review_state is reported, never hidden.
+    """
     cand_dir = repo_root() / "strategies" / "candidate"
     if not cand_dir.is_dir():
         return []
-    return sorted(
-        p for p in cand_dir.glob("*.md") if p.name not in _SKIP_CANDIDATE_NAMES
-    )
+    entries: list[tuple[Path, str]] = []
+    for p in sorted(cand_dir.glob("*.md")):
+        if p.name not in _SKIP_CANDIDATE_NAMES:
+            entries.append((p, "ready"))
+    manual = cand_dir / "_manual_review"
+    if manual.is_dir():
+        for p in sorted(manual.glob("*.md")):
+            if p.name not in _SKIP_CANDIDATE_NAMES:
+                entries.append((p, "manual_review"))
+    return entries
+
+
+def _candidate_files() -> list[Path]:
+    return [p for p, _ in _candidate_entries()]
 
 
 def _candidate_summary(path: Path, fm: dict) -> dict:
@@ -229,7 +247,7 @@ def _status_for(strategy_id: str) -> dict | None:
 
 def list_candidates() -> list[dict]:
     out = []
-    for path in _candidate_files():
+    for path, review_state in _candidate_entries():
         try:
             fm, _ = parse_frontmatter(path.read_text(encoding="utf-8", errors="replace"))
         except OSError:
@@ -237,6 +255,7 @@ def list_candidates() -> list[dict]:
         if not fm.get("strategy_id"):
             continue
         summary = _candidate_summary(path, fm)
+        summary["review_state"] = review_state
         st = _status_for(summary["strategy_id"])
         summary["status_sprint"] = st["status_sprint"] if st else "candidate"
         summary["status_harvest"] = st["status_harvest"] if st else "candidate"
@@ -249,7 +268,7 @@ def list_candidates() -> list[dict]:
 
 def get_candidate(strategy_id: str) -> dict:
     """Full candidate record. Raises KeyError when unknown."""
-    for path in _candidate_files():
+    for path, review_state in _candidate_entries():
         if path.stem == strategy_id:
             fm, body = parse_frontmatter(path.read_text(encoding="utf-8", errors="replace"))
             return {
@@ -258,6 +277,7 @@ def get_candidate(strategy_id: str) -> dict:
                 "frontmatter": fm,
                 "body": body,
                 "status": _status_for(fm.get("strategy_id") or path.stem),
+                "review_state": review_state,
             }
         try:
             fm, body = parse_frontmatter(path.read_text(encoding="utf-8", errors="replace"))
@@ -270,6 +290,7 @@ def get_candidate(strategy_id: str) -> dict:
                 "frontmatter": fm,
                 "body": body,
                 "status": _status_for(strategy_id),
+                "review_state": review_state,
             }
     raise KeyError(f"unknown candidate: {strategy_id}")
 
@@ -284,7 +305,18 @@ def candidate_path(strategy_id: str) -> Path:
 # --------------------------------------------------------------------------
 
 def create_job(jobspec: dict) -> str:
-    """Validate the candidate exists and insert a queued job. Returns job id."""
+    """Validate the candidate exists and insert a queued job. Returns job id.
+
+    Owner gate (plan §42): validation executes only on explicit owner
+    instruction, one candidate at a time. Every job spec — API, MCP, or
+    chat-proposed — must carry ``owner_approved: true``; anything else
+    is rejected here, fail-closed, before any job row exists.
+    """
+    if jobspec.get("owner_approved") is not True:
+        raise ValueError(
+            "owner_approved=true is required: validation runs execute only "
+            "on explicit owner instruction (plan §42)"
+        )
     candidate_id = jobspec.get("candidate_id")
     if not candidate_id:
         raise ValueError("jobspec.candidate_id is required")
@@ -516,6 +548,63 @@ def list_strategy_status() -> list[dict]:
             "SELECT * FROM strategy_status ORDER BY strategy_id"
         ).fetchall()
     return [dict(r) for r in rows]
+
+
+def get_dossier(job_id: str, track: str) -> dict:
+    """Dossier markdown text for one track of a job (viewer endpoint)."""
+    if track not in TRACKS:
+        raise ValueError(f"track must be one of {TRACKS}")
+    job = get_job(job_id)  # KeyError when unknown
+    path = results_dir() / job_id / job["candidate_id"] / f"dossier.{track}.md"
+    exists = path.is_file()
+    return {
+        "job_id": job_id,
+        "candidate_id": job["candidate_id"],
+        "track": track,
+        "path": str(path),
+        "exists": exists,
+        "content": path.read_text(encoding="utf-8", errors="replace") if exists else None,
+    }
+
+
+def kb_md_count() -> int:
+    root = kb_root()
+    if not root.is_dir():
+        return 0
+    return sum(1 for _ in root.rglob("*.md"))
+
+
+def overview(commit: str | None = None) -> dict:
+    """Dashboard overview: counts copied from files/DBs, nothing computed
+    beyond counting rows and files."""
+    candidates = list_candidates()
+    by_sprint: dict[str, int] = {}
+    by_harvest: dict[str, int] = {}
+    for c in candidates:
+        by_sprint[c["status_sprint"]] = by_sprint.get(c["status_sprint"], 0) + 1
+        by_harvest[c["status_harvest"]] = by_harvest.get(c["status_harvest"], 0) + 1
+    with _connect_control() as conn:
+        job_rows = conn.execute(
+            "SELECT status, COUNT(*) AS n FROM jobs GROUP BY status"
+        ).fetchall()
+    jobs_by_status = {r["status"]: r["n"] for r in job_rows}
+    ledger = ledger_summary(recent_limit=0)
+    return {
+        "commit": commit,
+        "generated_utc": _utc_now(),
+        "candidates": {
+            "total": len(candidates),
+            "ready": sum(1 for c in candidates if c["review_state"] == "ready"),
+            "manual_review": sum(
+                1 for c in candidates if c["review_state"] == "manual_review"
+            ),
+            "by_status_sprint": by_sprint,
+            "by_status_harvest": by_harvest,
+        },
+        "kb": {"md_files": kb_md_count()},
+        "jobs": {"total": sum(jobs_by_status.values()), "by_status": jobs_by_status},
+        "ledger": {"tables": ledger.get("tables", {}), "note": ledger.get("note")},
+    }
 
 
 # --------------------------------------------------------------------------

@@ -28,7 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from control_plane import chat_router, core
 
-app = FastAPI(title="Quant Lab Control Plane", version="phase2")
+app = FastAPI(title="Quant Lab Control Plane", version="phase3")
 
 
 # --------------------------------------------------------------------------
@@ -41,34 +41,48 @@ def _unauthorized(detail: str, status_code: int = 401,
     return JSONResponse({"detail": detail}, status_code=status_code, headers=headers)
 
 
+def _basic_ok(request: Request) -> bool | None:
+    """True/False when Basic creds are configured; None when not configured."""
+    user = os.environ.get("QUANT_LAB_DASH_USER")
+    password = os.environ.get("QUANT_LAB_DASH_PASSWORD")
+    if not user or not password:
+        return None
+    header = request.headers.get("authorization", "")
+    if header.lower().startswith("basic "):
+        try:
+            decoded = base64.b64decode(header[6:]).decode("utf-8")
+            got_user, _, got_pass = decoded.partition(":")
+            return got_user == user and got_pass == password
+        except Exception:
+            return False
+    return False
+
+
 @app.middleware("http")
 async def auth_middleware(request: Request, call_next):
     path = request.url.path
     if path == "/health":
         return await call_next(request)
     if path.startswith("/api/") or path.startswith("/jobs"):
+        # Machine clients use X-API-Key; the same-origin dashboard JS
+        # rides the browser's Basic credentials. Either valid credential
+        # passes; neither configured -> 503 (fail-closed).
         expected = os.environ.get("QUANT_LAB_API_KEY")
-        if not expected:
-            return _unauthorized("API key auth not configured", status_code=503)
-        if request.headers.get("x-api-key") != expected:
-            return _unauthorized("missing or invalid X-API-Key")
-        return await call_next(request)
+        basic = _basic_ok(request)
+        if expected and request.headers.get("x-api-key") == expected:
+            return await call_next(request)
+        if basic:
+            return await call_next(request)
+        if not expected and basic is None:
+            return _unauthorized("API auth not configured", status_code=503)
+        return _unauthorized("missing or invalid credentials",
+                             www_authenticate="Basic")
     # Everything else (dashboard pages) uses HTTP Basic.
-    user = os.environ.get("QUANT_LAB_DASH_USER")
-    password = os.environ.get("QUANT_LAB_DASH_PASSWORD")
-    if not user or not password:
+    basic = _basic_ok(request)
+    if basic is None:
         return _unauthorized("dashboard auth not configured", status_code=503,
                              www_authenticate="Basic")
-    header = request.headers.get("authorization", "")
-    ok = False
-    if header.lower().startswith("basic "):
-        try:
-            decoded = base64.b64decode(header[6:]).decode("utf-8")
-            got_user, _, got_pass = decoded.partition(":")
-            ok = (got_user == user and got_pass == password)
-        except Exception:
-            ok = False
-    if not ok:
+    if not basic:
         return _unauthorized("missing or invalid dashboard credentials",
                              www_authenticate="Basic")
     return await call_next(request)
@@ -102,6 +116,9 @@ class JobSpec(BaseModel):
     limit_tif_bars: Optional[int] = None
     sibling_instruments: list[str] = Field(default_factory=list)
     seed: int = 20261027
+    # Owner gate (plan §42): validation executes only on explicit owner
+    # instruction. Must be exactly true or the spec is rejected.
+    owner_approved: bool = False
 
     @field_validator("tracks")
     @classmethod
@@ -133,6 +150,12 @@ class JobSpec(BaseModel):
         # limit_tif_bars outside 2-3 is rejected (fail-closed).
         if self.limit_tif_bars is not None and not (2 <= self.limit_tif_bars <= 3):
             raise ValueError("limit_tif_bars must be 2-3 bars for maker limit orders")
+        # Owner gate (plan §42): no autonomous validation runs.
+        if self.owner_approved is not True:
+            raise ValueError(
+                "owner_approved=true is required: validation runs execute "
+                "only on explicit owner instruction (plan §42)"
+            )
         return self
 
 
@@ -192,6 +215,13 @@ def api_candidate(candidate_id: str):
                             status_code=404)
 
 
+@app.get("/api/overview")
+def api_overview():
+    out = core.overview(commit=_git_commit())
+    out["chat"] = chat_router.backends_status()
+    return out
+
+
 @app.post("/jobs/validate", status_code=202)
 def jobs_validate(spec: JobSpec):
     jobspec = spec.model_dump()
@@ -201,6 +231,8 @@ def jobs_validate(spec: JobSpec):
         return JSONResponse(
             {"detail": f"unknown candidate: {spec.candidate_id}"}, status_code=404
         )
+    except ValueError as exc:
+        return JSONResponse({"detail": str(exc)}, status_code=422)
     thread = threading.Thread(target=_run_job_quietly, args=(job_id,), daemon=True)
     thread.start()
     return {"job_id": job_id, "status": "queued", "candidate_id": spec.candidate_id}
@@ -234,9 +266,24 @@ def api_run_artifacts(job_id: str):
         return JSONResponse({"detail": f"unknown job: {job_id}"}, status_code=404)
 
 
+@app.get("/api/runs/{job_id}/dossier")
+def api_run_dossier(job_id: str, track: str = Query(default="sprint")):
+    try:
+        return core.get_dossier(job_id, track)
+    except ValueError as exc:
+        return JSONResponse({"detail": str(exc)}, status_code=422)
+    except KeyError:
+        return JSONResponse({"detail": f"unknown job: {job_id}"}, status_code=404)
+
+
 @app.get("/api/ledger/summary")
 def api_ledger_summary():
     return core.ledger_summary()
+
+
+@app.get("/api/ledger/status")
+def api_ledger_status():
+    return {"strategy_status": core.list_strategy_status()}
 
 
 @app.get("/api/kb/search")
@@ -269,6 +316,16 @@ def api_kb_capture(req: KbCaptureRequest):
     if not result["ok"]:
         return JSONResponse(result, status_code=422)
     return result
+
+
+@app.get("/api/chat/backends")
+def api_chat_backends():
+    return chat_router.backends_status()
+
+
+@app.get("/api/chat/usage")
+def api_chat_usage(limit: int = Query(default=50, ge=1, le=500)):
+    return {"usage": core.list_chat_usage(limit=limit)}
 
 
 @app.post("/api/chat")

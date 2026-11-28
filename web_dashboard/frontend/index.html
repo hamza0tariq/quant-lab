@@ -1,1392 +1,380 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Quant Lab | Autonomous Quant Engine</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-    <style>
-        body { 
-            background-color: #F1F5F9; 
-            color: #0F172A; 
-            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-            overflow-x: hidden;
-        }
-        .card-surface {
-            background-color: #FFFFFF;
-            border: 1px solid #E2E8F0;
-            box-shadow: 0 1px 3px 0 rgba(15, 23, 42, 0.05);
-        }
-        .card-header-tint {
-            background: linear-gradient(90deg, #F8FAFC 0%, #F1F5F9 100%);
-            border-bottom: 1px solid #E2E8F0;
-        }
-        ::-webkit-scrollbar { width: 5px; height: 5px; }
-        ::-webkit-scrollbar-track { background: #F1F5F9; }
-        ::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 3px; }
-        ::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
-        .prose pre { 
-            background-color: #0F172A; 
-            color: #E2E8F0; 
-            padding: 0.75rem; 
-            border-radius: 0.5rem; 
-            overflow-x: auto; 
-            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; 
-            border: 1px solid #1E293B;
-        }
-        .prose code { color: #0284C7; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 0.85em; }
-        .prose p { margin-bottom: 0.4rem; line-height: 1.5; }
-        .prose strong { color: #0F172A; font-weight: 600; }
-        .prose ul { list-style-type: disc; margin-left: 1.25rem; margin-bottom: 0.5rem; }
-        .prose table { width: 100%; border-collapse: collapse; margin-top: 0.5rem; margin-bottom: 0.5rem; }
-        .prose th { background-color: #F8FAFC; border: 1px solid #E2E8F0; padding: 4px 8px; text-align: left; font-size: 11px; }
-        .prose td { border: 1px solid #E2E8F0; padding: 4px 8px; font-size: 11px; }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quant Lab Control Plane</title>
+<style>
+:root{--bg:#0d1117;--surface:#161b22;--surface2:#1c2128;--surface3:#21262d;--border:#30363d;--text:#e6edf3;--muted:#8b949e;--accent:#58a6ff;--accent2:#1f6feb;--green:#3fb950;--red:#f85149;--amber:#d29922;--radius:8px;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:14px;line-height:1.45}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+button{font-family:var(--sans);cursor:pointer}
+input,select,textarea{font-family:var(--sans);background:var(--surface2);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:7px 10px;font-size:13px;width:100%}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent2);outline-offset:-1px}
+textarea{resize:vertical;min-height:70px}
+label{display:block;font-size:12px;color:var(--muted);margin-bottom:4px;font-weight:600;letter-spacing:.02em}
+pre{background:#010409;border:1px solid var(--border);border-radius:var(--radius);padding:12px;overflow:auto;font-family:var(--mono);font-size:12px;line-height:1.5;white-space:pre-wrap;word-break:break-word;max-height:520px;margin:8px 0}
+code{font-family:var(--mono);font-size:12px;background:var(--surface3);padding:1px 5px;border-radius:4px}
+header{position:sticky;top:0;z-index:20;background:rgba(13,17,23,.96);backdrop-filter:blur(8px);border-bottom:1px solid var(--border)}
+.header-inner{max-width:1440px;margin:0 auto;padding:10px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.header-inner h1{font-size:17px;margin:0;font-weight:700;letter-spacing:-.01em}
+.health-pill{display:inline-flex;align-items:center;gap:6px;background:var(--surface2);border:1px solid var(--border);border-radius:999px;padding:4px 10px;font-size:12px;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--amber);flex:none}
+.dot.ok{background:var(--green)} .dot.bad{background:var(--red)}
+.spacer{flex:1}
+.btn{background:var(--surface3);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:7px 14px;font-size:13px;font-weight:600}
+.btn:hover{border-color:#8b949e}
+.btn.primary{background:var(--accent2);border-color:var(--accent2);color:#fff}
+.btn.primary:hover{background:#388bfd}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.small{padding:4px 10px;font-size:12px}
+nav.tabs{max-width:1440px;margin:0 auto;padding:0 16px;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+nav.tabs::-webkit-scrollbar{display:none}
+.tab-btn{background:none;border:none;border-bottom:2px solid transparent;color:var(--muted);padding:9px 12px;font-size:13px;font-weight:600;white-space:nowrap}
+.tab-btn:hover{color:var(--text)}
+.tab-btn.active{color:var(--text);border-bottom-color:var(--accent)}
+main{max-width:1440px;margin:0 auto;padding:16px}
+.view{display:none}
+.view.active{display:block}
+.grid{display:grid;gap:12px}
+.grid.cards{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
+.grid.two{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px}
+.card h3{margin:0 0 8px;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:700}
+.card h2{margin:0 0 10px;font-size:15px}
+.stat-num{font-size:28px;font-weight:800;line-height:1.1}
+.stat-sub{color:var(--muted);font-size:12px;margin-top:2px}
+.kv{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px 16px;margin:0}
+.kv div{min-width:0}
+.kv dt{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;font-weight:700;margin:0}
+.kv dd{margin:2px 0 0;font-size:13px;word-break:break-word}
+.table-wrap{overflow:auto;border:1px solid var(--border);border-radius:var(--radius);background:var(--surface)}
+table{width:100%;border-collapse:collapse;font-size:12.5px;min-width:640px}
+th{text-align:left;background:var(--surface2);color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:8px 10px;border-bottom:1px solid var(--border);position:sticky;top:0;white-space:nowrap}
+td{padding:7px 10px;border-bottom:1px solid #21262d;vertical-align:top;word-break:break-word}
+tr.clickable{cursor:pointer} tr.clickable:hover td{background:#1c2128}
+tr.selected td{background:#13233f}
+.badge{display:inline-block;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--border);background:var(--surface3);color:var(--muted);white-space:nowrap}
+.badge.green{background:#0f2b16;color:#7ee787;border-color:#1f6f3a}
+.badge.red{background:#2d0f0e;color:#ffa198;border-color:#7a211c}
+.badge.amber{background:#2b2108;color:#e3b341;border-color:#6e5a14}
+.badge.blue{background:#0d2240;color:#79c0ff;border-color:#1f4d8f}
+.badge.purple{background:#22133d;color:#d2a8ff;border-color:#4c2d8f}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:end}
+.toolbar .field{flex:1;min-width:160px}
+.toolbar .field.narrow{flex:0 1 200px}
+.muted{color:var(--muted)} .small{font-size:12px} .mono{font-family:var(--mono)}
+.mt8{margin-top:8px}.mt12{margin-top:12px}.mt16{margin-top:16px}.mb8{margin-bottom:8px}.mb12{margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grow{flex:1;min-width:0}
+.warning{background:#2b2108;border:1px solid #9e7a1a;border-radius:var(--radius);padding:14px;margin-bottom:14px}
+.warning strong{color:#e3b341}
+.error-box{background:#2d0f0e;border:1px solid #7a211c;border-radius:var(--radius);padding:12px;margin:10px 0;color:#ffb4ae;white-space:pre-wrap;word-break:break-word}
+.ok-box{background:#0f2b16;border:1px solid #1f6f3a;border-radius:var(--radius);padding:12px;margin:10px 0;color:#a5d6a7;white-space:pre-wrap;word-break:break-word}
+.info-box{background:#0d2240;border:1px solid #1f4d8f;border-radius:var(--radius);padding:12px;margin:10px 0;color:#a5c8ff}
+.section-title{font-size:15px;font-weight:700;margin:18px 0 8px}
+.section-title:first-child{margin-top:0}
+.checkline{display:flex;gap:8px;align-items:flex-start;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px}
+.checkline input{width:auto;margin-top:2px;flex:none}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.form-grid .full{grid-column:1/-1}
+.chiprow{display:flex;gap:6px;flex-wrap:wrap}
+.kb-item{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:12px;margin-bottom:8px;cursor:pointer}
+.kb-item:hover{border-color:#8b949e}
+.kb-item h4{margin:0 0 4px;font-size:13px}
+.snippet{color:var(--muted);font-size:12.5px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+footer{max-width:1440px;margin:0 auto;padding:20px 16px 32px;color:var(--muted);font-size:12px;border-top:1px solid var(--border);margin-top:24px}
+.hidden{display:none!important}
+@media (max-width:720px){main{padding:12px}.header-inner{padding:10px 12px}nav.tabs{padding:0 8px}.stat-num{font-size:23px}table{min-width:560px}pre{max-height:380px}}
+</style>
 </head>
-<body class="min-h-screen flex flex-col" x-data="quantApp()" x-init="initApp()">
+<body>
+<header>
+  <div class="header-inner">
+    <h1>Quant Lab Control Plane</h1>
+    <span class="health-pill"><span class="dot" id="healthDot"></span><span id="healthText">checking…</span></span>
+    <span class="health-pill mono" id="commitText" title="commit">commit —</span>
+    <div class="spacer"></div>
+    <button class="btn small" id="refreshBtn" type="button">↻ Refresh</button>
+  </div>
+  <nav class="tabs" id="tabNav">
+    <button class="tab-btn active" data-tab="overview" type="button">Overview</button>
+    <button class="tab-btn" data-tab="candidates" type="button">Candidates</button>
+    <button class="tab-btn" data-tab="runs" type="button">Runs</button>
+    <button class="tab-btn" data-tab="submit" type="button">Submit Job</button>
+    <button class="tab-btn" data-tab="kb" type="button">Knowledgebase</button>
+    <button class="tab-btn" data-tab="ledger" type="button">Ledger</button>
+    <button class="tab-btn" data-tab="chat" type="button">Chat</button>
+  </nav>
+</header>
 
-    <!-- TOP NAVIGATION BAR (HIGH CONTRAST & DEPTH) -->
-    <header class="h-16 border-b border-slate-200/90 bg-white sticky top-0 z-50 shadow-xs px-4 sm:px-6 lg:px-8 flex items-center justify-between">
-        
-        <!-- Left: Logo & Universal Mode Switcher -->
-        <div class="flex items-center gap-4">
-            <div class="flex items-center gap-2 pr-2 border-r border-slate-200">
-                <div class="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center font-bold font-mono text-xs shadow-xs">QL</div>
-                <div class="leading-none">
-                    <span class="text-xs font-black tracking-tight text-slate-900 block">QUANT LAB</span>
-                    <span class="text-[10px] font-mono text-slate-400 font-semibold tracking-wider uppercase">Engine 24/7</span>
-                </div>
-            </div>
+<main>
+<!-- OVERVIEW -->
+<section class="view active" id="view-overview">
+  <div id="overviewError"></div>
+  <div class="grid cards" id="overviewCards"></div>
+  <div class="grid two mt12">
+    <div class="card"><h3>Per-track status counts</h3><div id="overviewTracks"><p class="muted small">Loading…</p></div></div>
+    <div class="card"><h3>Ledger tables</h3><div id="overviewLedger"><p class="muted small">Loading…</p></div></div>
+    <div class="card"><h3>Chat backends</h3><div id="overviewChat"><p class="muted small">Loading…</p></div></div>
+    <div class="card"><h3>Jobs by status</h3><div id="overviewJobs"><p class="muted small">Loading…</p></div></div>
+  </div>
+  <p class="muted small mt12" id="overviewMeta"></p>
+</section>
 
-            <!-- Mode Switcher -->
-            <div class="flex items-center bg-slate-100 border border-slate-200/80 p-1 rounded-xl gap-1">
-                <button @click="activeTab = 'pipeline'" 
-                        :class="activeTab === 'pipeline' ? 'bg-white text-blue-700 shadow-xs border border-slate-200/90 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 font-medium'"
-                        class="px-3.5 py-1.5 rounded-lg text-xs transition cursor-pointer">
-                    Pipeline
-                </button>
-                <button @click="activeTab = 'graph'" 
-                        :class="activeTab === 'graph' ? 'bg-white text-blue-700 shadow-xs border border-slate-200/90 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 font-medium'"
-                        class="px-3.5 py-1.5 rounded-lg text-xs transition cursor-pointer">
-                    Knowledge Graph
-                </button>
-                <button @click="activeTab = 'vault'" 
-                        :class="activeTab === 'vault' ? 'bg-white text-blue-700 shadow-xs border border-slate-200/90 font-bold' : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/50 font-medium'"
-                        class="px-3.5 py-1.5 rounded-lg text-xs transition cursor-pointer">
-                    Strategy Vault
-                </button>
-            </div>
-        </div>
-
-        <!-- Right: Telemetry Health & Status Keyword Pills -->
-        <div class="flex items-center gap-2 sm:gap-3 text-xs font-mono">
-            
-            <!-- Live Engine State Keyword Badge -->
-            <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border shadow-2xs font-bold text-xs uppercase tracking-wide transition-all"
-                 :class="{
-                     'bg-emerald-50 text-emerald-800 border-emerald-300': (status.engine_keyword || 'IDLE') === 'IDLE',
-                     'bg-amber-50 text-amber-800 border-amber-300 animate-pulse': (status.engine_keyword || 'IDLE') !== 'IDLE'
-                 }">
-                <span class="w-2 h-2 rounded-full" 
-                      :class="(status.engine_keyword || 'IDLE') === 'IDLE' ? 'bg-emerald-500' : 'bg-amber-500 animate-ping'"></span>
-                <span x-text="status.engine_keyword || 'IDLE'"></span>
-            </div>
-
-            <!-- WebSocket Connection Status -->
-            <div class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-600 text-[11px] font-semibold">
-                <span class="w-1.5 h-1.5 rounded-full" :class="wsConnected ? 'bg-emerald-500' : 'bg-rose-500'"></span>
-                <span x-text="wsConnected ? 'FEED' : 'OFFLINE'"></span>
-            </div>
-
-        </div>
-
-    </header>
-
-    <!-- MAIN BODY -->
-    <main class="flex-1 max-w-[1600px] w-full mx-auto p-4 sm:p-6 flex flex-col gap-5">
-
-        <!-- ============================================================== -->
-        <!-- ACTIVE ENGINE STATE BANNER (DYNAMIC PROGRESSION)              -->
-        <!-- ============================================================== -->
-        <div class="card-surface rounded-xl overflow-hidden shadow-xs border transition-all"
-             :class="(status.engine_state === 'WORKING') ? 'border-blue-300 ring-2 ring-blue-100' : 'border-slate-200'">
-            
-            <!-- Progress Bar (Active when working) -->
-            <div x-show="status.engine_state === 'WORKING'" class="w-full bg-blue-100 h-1 overflow-hidden">
-                <div class="bg-gradient-to-r from-blue-600 to-indigo-600 h-1 transition-all duration-500 ease-out" 
-                     :style="'width: ' + (status.current_task?.progress_pct || 50) + '%'"></div>
-            </div>
-
-            <div class="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3"
-                 :class="(status.engine_state === 'WORKING') ? 'bg-blue-50/40' : 'bg-white'">
-                
-                <div class="flex items-center gap-3">
-                    <span class="px-2 py-0.5 rounded text-[10px] font-mono font-black uppercase tracking-wider border shadow-2xs"
-                          :class="{
-                              'bg-amber-100 text-amber-900 border-amber-300 animate-pulse': status.engine_state === 'WORKING',
-                              'bg-slate-100 text-slate-600 border-slate-200': status.engine_state !== 'WORKING'
-                          }"
-                          x-text="status.engine_state === 'WORKING' ? 'RUNNING TASK' : 'SYSTEM IDLE'"></span>
-                    
-                    <div class="text-xs">
-                        <template x-if="status.engine_state === 'WORKING'">
-                            <span class="font-medium text-slate-800">
-                                Evaluating <strong class="text-blue-700 font-bold font-mono" x-text="status.current_task?.strategy_id || 'STRAT'"></strong>
-                                &bull; <span class="font-semibold text-slate-900" x-text="status.current_task?.phase || 'Validation Stage'"></span>
-                                &bull; Asset: <span class="font-mono text-slate-700" x-text="status.current_task?.asset || 'XAUUSD'"></span>
-                            </span>
-                        </template>
-                        <template x-if="status.engine_state !== 'WORKING'">
-                            <span class="text-slate-500 font-medium">
-                                Autonomous 24/7 worker listening on intake & validation queues. Next candidate index: <span class="font-mono text-slate-800 font-semibold" x-text="status.next_strategy_id || 'STRAT-001'"></span>
-                            </span>
-                        </template>
-                    </div>
-                </div>
-
-
-                <div class="flex items-center gap-2 text-xs font-mono">
-                    <template x-if="status.engine_state === 'WORKING'">
-                        <span class="px-2 py-0.5 rounded bg-blue-100 text-blue-800 font-bold text-[11px]" 
-                              x-text="(status.current_task?.progress_pct || 0) + '% Complete'"></span>
-                    </template>
-                    <span class="text-slate-400 text-[11px]">Protocol v3.0 Enforced</span>
-                </div>
-
-            </div>
-        </div>
-
-
-        <!-- ============================================================== -->
-        <!-- TAB 1: PIPELINE                                                -->
-        <!-- ============================================================== -->
-        <div x-show="activeTab === 'pipeline'" class="flex flex-col gap-5">
-
-            <!-- Execution Form Card -->
-            <div class="card-surface rounded-xl overflow-hidden shadow-xs">
-                
-                <div class="card-header-tint px-5 py-3.5 flex items-center justify-between">
-                    <div>
-                        <h2 class="text-sm font-bold text-slate-900 tracking-tight">Manual & Automated Strategy Validation</h2>
-                        <p class="text-xs text-slate-500">Autonomous Tier-1 Walk-Forward & Overfitting Certification Pipeline</p>
-                    </div>
-                    <span class="px-2.5 py-1 bg-white border border-slate-200 text-slate-700 text-[11px] font-mono rounded-md shadow-2xs font-medium">Single Edge Factory</span>
-                </div>
-
-                <div class="p-5">
-                    <!-- Parameters Grid -->
-                    <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
-                        <div class="md:col-span-2">
-                            <label class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">Input Format</label>
-                            <div class="flex bg-slate-100 border border-slate-200 p-0.5 rounded-lg gap-1">
-                                <button type="button" @click="pipeInputType = 'ea'" 
-                                        :class="pipeInputType === 'ea' ? 'bg-white text-blue-700 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900 font-medium'"
-                                        class="flex-1 py-1.5 text-xs rounded-md transition text-center cursor-pointer">MT5 EA</button>
-                                <button type="button" @click="pipeInputType = 'idea'" 
-                                        :class="pipeInputType === 'idea' ? 'bg-white text-blue-700 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900 font-medium'"
-                                        class="flex-1 py-1.5 text-xs rounded-md transition text-center cursor-pointer">Trading Idea</button>
-                                <button type="button" @click="pipeInputType = 'url'" 
-                                        :class="pipeInputType === 'url' ? 'bg-white text-blue-700 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900 font-medium'"
-                                        class="flex-1 py-1.5 text-xs rounded-md transition text-center cursor-pointer">YouTube Video</button>
-                                <button type="button" @click="pipeInputType = 'ssrn'" 
-                                        :class="pipeInputType === 'ssrn' ? 'bg-white text-blue-700 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900 font-medium'"
-                                        class="flex-1 py-1.5 text-xs rounded-md transition text-center cursor-pointer">SSRN Paper</button>
-                            </div>
-                        </div>
-
-                        <div>
-                            <label class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">Primary Asset</label>
-                            <select x-model="pipeAsset" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-900 font-mono focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-2xs">
-                                <option value="XAUUSD">XAUUSD (Gold)</option>
-                                <option value="EURUSD">EURUSD</option>
-                                <option value="NAS100">NAS100 (Nasdaq)</option>
-                                <option value="US30">US30 (Dow Jones)</option>
-                                <option value="BTCUSD">BTCUSD (Bitcoin)</option>
-                                <option value="GBPUSD">GBPUSD</option>
-                            </select>
-                        </div>
-
-                        <div>
-                            <label class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1.5">Timeframe</label>
-                            <select x-model="pipeTimeframe" class="w-full bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-900 font-mono focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-2xs">
-                                <option value="M15">M15 (Intraday)</option>
-                                <option value="H1">H1 (Hourly)</option>
-                                <option value="D1">D1 (Daily Macro)</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    <!-- Input Field -->
-                    <div class="mb-4">
-                        <label class="block text-[11px] font-bold text-slate-700 uppercase tracking-wider mb-1.5" x-text="pipeInputType === 'idea' ? 'Trading Hypothesis & Rule Structure' : (pipeInputType === 'ea' ? 'MT5 EA Path or Name' : 'Target URL')"></label>
-                        <textarea x-show="pipeInputType === 'idea'" x-model="pipeContent" rows="3" 
-                                  placeholder="Describe core mechanism, session parameters, macro filter, and exit architecture..."
-                                  class="w-full bg-white border border-slate-300 rounded-lg p-3 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-2xs"></textarea>
-                        <input x-show="pipeInputType !== 'idea'" type="text" x-model="pipeContent" 
-                               :placeholder="pipeInputType === 'ea' ? 'EA_NAS100_H1_AFZAL_WAVY_BASE or full file path...' : 'https://...'" 
-                               class="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-2xs">
-                    </div>
-
-                    <!-- Presets & Action Button -->
-                    <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
-                        <div class="flex items-center gap-1.5 text-xs">
-                            <span class="text-slate-500 text-[11px] font-mono mr-1 font-semibold">PRESETS:</span>
-                            <button @click="loadPreset('afzal_wavy')" class="px-2.5 py-1 bg-blue-50 hover:bg-blue-100 text-blue-800 rounded-md text-xs font-semibold transition cursor-pointer border border-blue-200 shadow-2xs">Afzal Wavy Base (NAS100 H1)</button>
-                            <button @click="loadPreset('gold_asian')" class="px-2.5 py-1 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-md text-xs font-medium transition cursor-pointer border border-slate-200 shadow-2xs">Gold Asian Sweep</button>
-                            <button @click="loadPreset('nas100_orb')" class="px-2.5 py-1 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-md text-xs font-medium transition cursor-pointer border border-slate-200 shadow-2xs">NAS100 ORB</button>
-                            <button @click="loadPreset('eurusd_meanrev')" class="px-2.5 py-1 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-md text-xs font-medium transition cursor-pointer border border-slate-200 shadow-2xs">EURUSD Mean-Rev</button>
-                        </div>
-
-                        <button @click="triggerPipelineRun()" :disabled="pipelineRunning || !pipeContent" 
-                                class="px-5 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 text-white rounded-lg text-xs font-bold tracking-wide transition shadow-sm cursor-pointer flex items-center gap-2">
-                            <span x-show="pipelineRunning" class="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
-                            <span x-text="pipelineRunning ? 'Executing Pipeline...' : 'Run Pipeline'"></span>
-                        </button>
-                    </div>
-                </div>
-
-
-            </div>
-
-            <!-- Pipeline Stepper Status Cards -->
-            <div class="card-surface rounded-xl overflow-hidden shadow-xs">
-                
-                <div class="card-header-tint px-5 py-3.5 flex items-center justify-between">
-                    <div class="flex items-center gap-3">
-                        <h2 class="text-sm font-bold text-slate-900 tracking-tight">Phase Progression & Gate Status</h2>
-                        <span class="text-xs font-mono text-slate-500">Target Strategy: <span class="font-bold text-blue-700 font-mono" x-text="pipelineResult.strategy_id || 'Pending'"></span></span>
-                    </div>
-
-                    <div>
-                        <span class="px-3 py-1 rounded-md text-xs font-mono font-bold border shadow-2xs" 
-                              :class="{
-                                  'bg-slate-100 text-slate-600 border-slate-200': !pipelineResult.overall_status || pipelineResult.overall_status === 'IDLE',
-                                  'bg-blue-50 text-blue-800 border-blue-300 animate-pulse': pipelineResult.overall_status === 'RUNNING',
-                                  'bg-emerald-50 text-emerald-800 border-emerald-300': pipelineResult.overall_status === 'TIER-1 CERTIFIED',
-                                  'bg-rose-50 text-rose-800 border-rose-300': pipelineResult.overall_status === 'REJECTED' || pipelineResult.overall_status === 'FAILED'
-                              }" 
-                              x-text="pipelineResult.overall_status || 'IDLE'"></span>
-                    </div>
-                </div>
-
-
-                <div class="p-5">
-                    <!-- 5 Phase Stepper Grid -->
-                    <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3.5">
-
-                        <!-- Stage 0 -->
-                        <div @click="inspectPhase('phase1_intake', 'Stage 0: Intake, Schema & Causality Leak Test')" 
-                             class="border rounded-xl p-4 transition cursor-pointer hover:border-blue-400 flex flex-col justify-between shadow-2xs"
-                             :class="getPhaseCardClass(pipelineResult.phases?.phase1_intake?.status)">
-                            <div>
-                                <div class="flex justify-between items-center mb-2">
-                                    <span class="text-[10px] font-mono font-bold text-slate-400">STAGE 0</span>
-                                    <span class="text-[10px] font-mono px-2 py-0.5 rounded font-bold border shadow-2xs" :class="getPhaseBadgeClass(pipelineResult.phases?.phase1_intake?.status)" x-text="pipelineResult.phases?.phase1_intake?.status || 'IDLE'"></span>
-                                </div>
-                                <h3 class="text-xs font-bold text-slate-900 mb-1">Intake & Causality</h3>
-                                <p class="text-[11px] text-slate-500 leading-relaxed">Schema hash, monotonic UTC & +1 bar leak detection.</p>
-                            </div>
-                            <span class="text-[10px] font-mono text-blue-600 font-semibold mt-4 block">Inspect I/O &rarr;</span>
-                        </div>
-
-                        <!-- Stage 1 -->
-                        <div @click="inspectPhase('phase2_baseline', 'Stage 1: Core Signal Baseline & Anti-Salvage')" 
-                             class="border rounded-xl p-4 transition cursor-pointer hover:border-blue-400 flex flex-col justify-between shadow-2xs"
-                             :class="getPhaseCardClass(pipelineResult.phases?.phase2_baseline?.status)">
-                            <div>
-                                <div class="flex justify-between items-center mb-2">
-                                    <span class="text-[10px] font-mono font-bold text-slate-400">STAGE 1</span>
-                                    <span class="text-[10px] font-mono px-2 py-0.5 rounded font-bold border shadow-2xs" :class="getPhaseBadgeClass(pipelineResult.phases?.phase2_baseline?.status)" x-text="pipelineResult.phases?.phase2_baseline?.status || 'IDLE'"></span>
-                                </div>
-                                <h3 class="text-xs font-bold text-slate-900 mb-1">Core Signal Baseline</h3>
-                                <p class="text-[11px] text-slate-500 leading-relaxed">0 secondary filters. Block Bootstrap CI & CCR >= 1.5x.</p>
-                            </div>
-                            <span class="text-[10px] font-mono text-blue-600 font-semibold mt-4 block">Inspect I/O &rarr;</span>
-                        </div>
-
-                        <!-- Stage 2 & 3 -->
-                        <div @click="inspectPhase('phase3_wfo', 'Stage 2 & 3: Temporal Architecture & Regime Gates')" 
-                             class="border rounded-xl p-4 transition cursor-pointer hover:border-blue-400 flex flex-col justify-between shadow-2xs"
-                             :class="getPhaseCardClass(pipelineResult.phases?.phase3_wfo?.status)">
-                            <div>
-                                <div class="flex justify-between items-center mb-2">
-                                    <span class="text-[10px] font-mono font-bold text-slate-400">STAGE 2 & 3</span>
-                                    <span class="text-[10px] font-mono px-2 py-0.5 rounded font-bold border shadow-2xs" :class="getPhaseBadgeClass(pipelineResult.phases?.phase3_wfo?.status)" x-text="pipelineResult.phases?.phase3_wfo?.status || 'IDLE'"></span>
-                                </div>
-                                <h3 class="text-xs font-bold text-slate-900 mb-1">Temporal & Regime</h3>
-                                <p class="text-[11px] text-slate-500 leading-relaxed">In-fold session selection & 200 SMA macro ablation.</p>
-                            </div>
-                            <span class="text-[10px] font-mono text-blue-600 font-semibold mt-4 block">Inspect I/O &rarr;</span>
-                        </div>
-
-                        <!-- Stage 4 -->
-                        <div @click="inspectPhase('phase3_5_overfit', 'Stage 4: Adaptive CV & 10k Monte Carlo Robustness')" 
-                             class="border rounded-xl p-4 transition cursor-pointer hover:border-blue-400 flex flex-col justify-between shadow-2xs"
-                             :class="getPhaseCardClass(pipelineResult.phases?.phase3_5_overfit?.status)">
-                            <div>
-                                <div class="flex justify-between items-center mb-2">
-                                    <span class="text-[10px] font-mono font-bold text-slate-400">STAGE 4</span>
-                                    <span class="text-[10px] font-mono px-2 py-0.5 rounded font-bold border shadow-2xs" :class="getPhaseBadgeClass(pipelineResult.phases?.phase3_5_overfit?.status)" x-text="pipelineResult.phases?.phase3_5_overfit?.status || 'IDLE'"></span>
-                                </div>
-                                <h3 class="text-xs font-bold text-slate-900 mb-1">CV & 10k Monte Carlo</h3>
-                                <p class="text-[11px] text-slate-500 leading-relaxed">Topologies T1/T2/T3, 10,000 MC stress, Plateau & DSR.</p>
-                            </div>
-                            <span class="text-[10px] font-mono text-blue-600 font-semibold mt-4 block">Inspect I/O &rarr;</span>
-                        </div>
-
-                        <!-- Stage 5 & 6 -->
-                        <div @click="inspectPhase('phase4_correlated', 'Stage 5 & 6: Sealed Vault & Headless MT5 Parity')" 
-                             class="border rounded-xl p-4 transition cursor-pointer hover:border-blue-400 flex flex-col justify-between shadow-2xs"
-                             :class="getPhaseCardClass(pipelineResult.phases?.phase4_correlated?.status)">
-                            <div>
-                                <div class="flex justify-between items-center mb-2">
-                                    <span class="text-[10px] font-mono font-bold text-slate-400">STAGE 5 & 6</span>
-                                    <span class="text-[10px] font-mono px-2 py-0.5 rounded font-bold border shadow-2xs" :class="getPhaseBadgeClass(pipelineResult.phases?.phase4_correlated?.status)" x-text="pipelineResult.phases?.phase4_correlated?.status || 'IDLE'"></span>
-                                </div>
-                                <h3 class="text-xs font-bold text-slate-900 mb-1">Vault & MT5 Parity</h3>
-                                <p class="text-[11px] text-slate-500 leading-relaxed">Sealed Epoch E1 single shot & MT5 real-tick parity.</p>
-                            </div>
-                            <span class="text-[10px] font-mono text-blue-600 font-semibold mt-4 block">Inspect I/O &rarr;</span>
-                        </div>
-
-                    </div>
-                </div>
-
-
-            </div>
-
-            <!-- Terminal Execution Logs Card -->
-            <div class="card-surface rounded-xl overflow-hidden shadow-xs">
-                <div class="card-header-tint px-5 py-3 flex items-center justify-between">
-                    <div class="flex items-center gap-2">
-                        <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-                        <h2 class="text-xs font-bold text-slate-700 uppercase tracking-wider font-mono">Live Execution Feed</h2>
-                    </div>
-                    <button @click="logs = []" class="text-xs font-mono text-slate-500 hover:text-slate-800 transition cursor-pointer font-medium">Clear Feed</button>
-                </div>
-                <div class="bg-slate-950 text-slate-200 font-mono text-xs p-4 h-44 overflow-y-auto space-y-1.5" id="terminalLogBox">
-                    <template x-for="(log, idx) in logs" :key="idx">
-                        <div class="leading-relaxed" x-text="log"></div>
-                    </template>
-                </div>
-            </div>
-
-        </div>
-
-
-
-
-
-        <!-- ============================================================== -->
-        <!-- TAB 3: KNOWLEDGE GRAPH                                         -->
-        <!-- ============================================================== -->
-        <div x-show="activeTab === 'graph'" class="flex-1 flex flex-col gap-4">
-            
-            <!-- Graph Stats Bar -->
-            <div class="card-surface rounded-xl p-4 flex flex-wrap justify-between items-center shadow-xs">
-                <div class="flex flex-wrap items-center gap-2 text-xs font-mono">
-                    <span class="font-bold text-slate-900 mr-2">GRAPHIFY KNOWLEDGE GRAPH:</span>
-                    <span class="px-2.5 py-1 bg-blue-50 border border-blue-200 text-blue-800 rounded-md font-bold">3,113 Nodes</span>
-                    <span class="px-2.5 py-1 bg-indigo-50 border border-indigo-200 text-indigo-800 rounded-md font-bold">2,719 Edges</span>
-                    <span class="px-2.5 py-1 bg-amber-50 border border-amber-200 text-amber-800 rounded-md font-bold">510 Communities</span>
-                    <span class="px-2.5 py-1 bg-slate-100 border border-slate-200 text-slate-700 rounded-md font-medium">478 Sources</span>
-                </div>
-                <div class="flex items-center gap-2 mt-2 sm:mt-0">
-                    <a href="/api/graph" target="_blank" class="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-lg transition shadow-2xs">
-                        Open Full Screen &rarr;
-                    </a>
-                    <button @click="reloadGraph()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition cursor-pointer">
-                        Reload Graph
-                    </button>
-                </div>
-            </div>
-
-            <!-- Embedded Graph Frame -->
-            <div class="card-surface rounded-xl overflow-hidden shadow-xs min-h-[660px]">
-                <iframe id="graphFrame" src="/api/graph" class="w-full h-full min-h-[660px] border-0" title="Knowledge Graph"></iframe>
-            </div>
-
-        </div>
-
-
-        <!-- ============================================================== -->
-        <!-- TAB 4: STRATEGY VAULT & AUTOPSIES                              -->
-        <!-- ============================================================== -->
-        <div x-show="activeTab === 'vault'" class="flex flex-col gap-5">
-
-            <!-- Sub Navigation -->
-            <div class="flex bg-slate-100 border border-slate-200 p-1 rounded-xl shadow-2xs w-fit gap-1">
-                <button @click="vaultSubTab = 'candidates'" 
-                        :class="vaultSubTab === 'candidates' ? 'bg-white text-blue-700 shadow-xs border border-slate-200/90 font-bold' : 'text-slate-600 hover:text-slate-900 font-medium'"
-                        class="px-4 py-1.5 rounded-lg text-xs transition cursor-pointer">
-                    Candidate Blueprints (<span x-text="candidateStrategies.length"></span>)
-                </button>
-                <button @click="vaultSubTab = 'certified'" 
-                        :class="vaultSubTab === 'certified' ? 'bg-white text-blue-700 shadow-xs border border-slate-200/90 font-bold' : 'text-slate-600 hover:text-slate-900 font-medium'"
-                        class="px-4 py-1.5 rounded-lg text-xs transition cursor-pointer">
-                    Certified Edges (<span x-text="validatedStrategies.length"></span>)
-                </button>
-                <button @click="vaultSubTab = 'rejected'" 
-                        :class="vaultSubTab === 'rejected' ? 'bg-white text-blue-700 shadow-xs border border-slate-200/90 font-bold' : 'text-slate-600 hover:text-slate-900 font-medium'"
-                        class="px-4 py-1.5 rounded-lg text-xs transition cursor-pointer">
-                    Autopsy Ledger (<span x-text="rejectedStrategies.length"></span>)
-                </button>
-            </div>
-
-            <!-- Candidate Strategies Table -->
-            <div x-show="vaultSubTab === 'candidates'" class="card-surface rounded-xl overflow-hidden shadow-xs">
-                <div class="card-header-tint px-5 py-3.5 flex items-center justify-between">
-                    <div>
-                        <h2 class="text-sm font-bold text-slate-900">Unvalidated Candidate Strategy Blueprints</h2>
-                        <p class="text-xs text-slate-500">Unstripped mathematical edge rules ready for Protocol v5.0 mechanical qualification</p>
-                    </div>
-                    <button @click="fetchCandidateStrategies()" class="text-xs font-semibold text-blue-600 hover:text-blue-800 transition cursor-pointer">Refresh Candidates</button>
-                </div>
-
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left text-xs font-mono">
-                        <thead>
-                            <tr class="border-b border-slate-200 bg-slate-50 text-slate-600 font-bold text-[11px] uppercase tracking-wider">
-                                <th class="py-3 px-4">Strategy ID</th>
-                                <th class="px-4">Asset / TF</th>
-                                <th class="px-4">Archetype / Engine</th>
-                                <th class="px-4">Core Mechanism</th>
-                                <th class="px-4">Key Parameters</th>
-                                <th class="px-4 text-right">Mechanical Funnel</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100 bg-white">
-                            <template x-for="strat in candidateStrategies" :key="strat.strategy_id">
-                                <tr class="hover:bg-blue-50/30 transition">
-                                    <td class="py-3 px-4 font-bold text-slate-900" x-text="strat.strategy_id"></td>
-                                    <td class="px-4 text-slate-700"><span class="font-bold" x-text="strat.symbol"></span> <span class="text-slate-500 text-[10px]" x-text="'(' + strat.timeframe + ')'"></span></td>
-                                    <td class="px-4 text-slate-600">
-                                        <div class="font-bold text-slate-800" x-text="strat.archetype"></div>
-                                        <div class="text-[10px] text-slate-400" x-text="strat.engine"></div>
-                                    </td>
-                                    <td class="px-4 text-slate-600 text-[11px] max-w-xs truncate" :title="strat.economic_premise" x-text="strat.economic_premise"></td>
-                                    <td class="px-4 text-slate-600 text-[10px] font-mono">
-                                        <div x-text="'RR: ' + (strat.parameters?.risk_reward_ratio || '2.0') + 'R | Hold: ' + (strat.parameters?.max_holding_bars || '24') + ' bars'"></div>
-                                        <div class="text-slate-400" x-text="'Trend: ' + (strat.parameters?.use_macro_trend ? 'H4 EMA200' : 'OFF') + ' | RSI: ' + (strat.parameters?.use_rsi_filter ? 'ON' : 'OFF')"></div>
-                                    </td>
-                                    <td class="px-4 text-right">
-                                        <button @click="validateCandidate(strat.strategy_id)" 
-                                                class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-bold shadow-xs cursor-pointer transition">
-                                            Validate Edge
-                                        </button>
-                                    </td>
-                                </tr>
-                            </template>
-                            <tr x-show="candidateStrategies.length === 0">
-                                <td colspan="6" class="text-center py-10 text-slate-400 text-xs">No candidate strategies found.</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- Certified Strategies Table -->
-            <div x-show="vaultSubTab === 'certified'" class="card-surface rounded-xl overflow-hidden shadow-xs">
-                <div class="card-header-tint px-5 py-3.5 flex items-center justify-between">
-                    <div>
-                        <h2 class="text-sm font-bold text-slate-900">Tier-1 Certified Production Edges</h2>
-                        <p class="text-xs text-slate-500">Strategies passing 13-fold rolling Walk-Forward & Anti-Overfitting DSR gate</p>
-                    </div>
-                    <button @click="fetchValidatedStrategies()" class="text-xs font-semibold text-blue-600 hover:text-blue-800 transition cursor-pointer">Refresh List</button>
-                </div>
-
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left text-xs font-mono">
-                        <thead>
-                            <tr class="border-b border-slate-200 bg-slate-50 text-slate-600 font-bold text-[11px] uppercase tracking-wider">
-                                <th class="py-3 px-4">Strategy ID</th>
-                                <th class="px-4">Topology</th>
-                                <th class="px-4">WFE</th>
-                                <th class="px-4">Profitable Folds</th>
-                                <th class="px-4">t-Stat</th>
-                                <th class="px-4">OOS Trades</th>
-                                <th class="px-4">Profit Factor</th>
-                                <th class="px-4">Certification</th>
-                                <th class="px-4 text-right">Dossier</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-slate-100 bg-white">
-                            <template x-for="strat in validatedStrategies" :key="strat.strategy_id">
-                                <tr class="hover:bg-blue-50/30 transition">
-                                    <td class="py-3 px-4 font-bold text-slate-900" x-text="strat.strategy_id"></td>
-                                    <td class="px-4 text-slate-600" x-text="strat.topology_used"></td>
-                                    <td class="px-4 text-emerald-700 font-bold" x-text="strat.walk_forward_efficiency"></td>
-                                    <td class="px-4 text-slate-700" x-text="Math.round(strat.profitable_folds_pct * 100) + '%'"></td>
-                                    <td class="px-4 text-slate-700" x-text="strat.student_t_statistic"></td>
-                                    <td class="px-4 text-slate-700" x-text="strat.total_out_of_sample_trades"></td>
-                                    <td class="px-4 text-emerald-700 font-bold" x-text="strat.out_of_sample_profit_factor"></td>
-                                    <td class="px-4"><span class="px-2 py-0.5 rounded text-[10px] bg-emerald-50 text-emerald-800 border border-emerald-300 font-bold shadow-2xs">CERTIFIED</span></td>
-                                    <td class="px-4 text-right">
-                                        <button @click="viewDossier(strat.strategy_id)" class="px-2.5 py-1 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 rounded text-[11px] font-semibold shadow-2xs cursor-pointer">Dossier</button>
-                                    </td>
-                                </tr>
-                            </template>
-                            <tr x-show="validatedStrategies.length === 0">
-                                <td colspan="9" class="text-center py-10 text-slate-400 font-sans text-xs">No strategies certified yet in this session.</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- Rejected Autopsies Cards -->
-            <div x-show="vaultSubTab === 'rejected'" class="flex flex-col gap-4">
-                <div class="card-surface rounded-xl overflow-hidden shadow-xs">
-                    <div class="card-header-tint px-5 py-3.5">
-                        <h2 class="text-sm font-bold text-slate-900">Rejection Autopsy Ledger</h2>
-                        <p class="text-xs text-slate-500">Every rejected candidate is preserved to prevent duplicate research and curve-fitting salvage</p>
-                    </div>
-
-                    <div class="p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <template x-for="item in rejectedStrategies" :key="item.strategy_id || item.title">
-                            <div class="bg-rose-50/20 border border-rose-200 rounded-xl p-4 shadow-2xs">
-                                <div class="flex justify-between items-start mb-2">
-                                    <span class="font-bold text-slate-900 text-xs font-mono" x-text="item.strategy_id || 'REJECTED'"></span>
-                                    <span class="px-2 py-0.5 bg-rose-50 text-rose-800 border border-rose-300 rounded text-[10px] font-mono font-bold uppercase" x-text="item.failed_phase || 'DISQUALIFIED'"></span>
-                                </div>
-                                <p class="text-xs text-slate-700 mb-2 leading-relaxed" x-text="item.autopsy_summary || item.reason || 'Failed statistical hurdle.'"></p>
-                                <div class="flex justify-between items-center text-[10px] font-mono text-slate-400 mt-2">
-                                    <span x-text="'Recorded: ' + (item.timestamp || 'Automated Audit')"></span>
-                                    <button @click="viewDossier(item.strategy_id)" class="text-blue-600 font-bold hover:underline cursor-pointer">View Dossier &rarr;</button>
-                                </div>
-                            </div>
-                        </template>
-                        <div x-show="rejectedStrategies.length === 0" class="col-span-2 text-center py-10 text-slate-400 text-xs">
-                            No failed hypotheses recorded in this session.
-                        </div>
-                    </div>
-                </div>
-
-            </div>
-
-        </div>
-
-    </main>
-
-    <!-- Phase Inspector Modal -->
-    <div x-show="selectedPhaseModal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 z-50" style="display: none;">
-        <div class="bg-white border border-slate-200 rounded-2xl w-full max-w-4xl p-6 shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
-            
-            <!-- Modal Header -->
-            <div class="flex justify-between items-center pb-4 border-b border-slate-200">
-                <div>
-                    <h3 class="text-base font-bold text-slate-900 tracking-tight" x-text="modalTitle"></h3>
-                    <p class="text-xs text-slate-500 font-mono mt-0.5">Protocol v5.0 Phase Contract Verification</p>
-                </div>
-                
-                <div class="flex items-center gap-3">
-                    <!-- View Toggle -->
-                    <div class="flex bg-slate-100 border border-slate-200 p-0.5 rounded-lg text-xs font-mono">
-                        <button type="button" @click="phaseModalTab = 'formatted'" 
-                                :class="phaseModalTab === 'formatted' ? 'bg-white text-blue-700 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900 font-medium'"
-                                class="px-3 py-1 rounded-md transition cursor-pointer">Metrics View</button>
-                        <button type="button" @click="phaseModalTab = 'raw'" 
-                                :class="phaseModalTab === 'raw' ? 'bg-white text-blue-700 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900 font-medium'"
-                                class="px-3 py-1 rounded-md transition cursor-pointer">Raw JSON</button>
-                    </div>
-                    <button @click="selectedPhaseModal = false" class="text-slate-400 hover:text-slate-700 text-xl font-bold cursor-pointer p-1">&times;</button>
-                </div>
-            </div>
-
-            <!-- Formatted Metrics View -->
-            <div x-show="phaseModalTab === 'formatted'" class="grid grid-cols-1 md:grid-cols-2 gap-5 py-5 overflow-y-auto">
-                <!-- Left: Input Specifications -->
-                <div class="bg-slate-50/70 border border-slate-200 rounded-xl p-4 flex flex-col">
-                    <div class="flex items-center justify-between pb-2 mb-3 border-b border-slate-200/80">
-                        <span class="text-[11px] font-mono text-slate-700 font-bold uppercase tracking-wider">Input Arguments</span>
-                        <span class="text-[10px] font-mono text-slate-400 font-medium">Config / Payload</span>
-                    </div>
-                    <div class="space-y-2 overflow-y-auto max-h-80 pr-1">
-                        <template x-for="(val, key) in (modalInput || {})" :key="key">
-                            <div class="flex items-start justify-between gap-2 text-xs py-1.5 border-b border-slate-200/50 last:border-0">
-                                <span class="font-mono text-slate-500 font-semibold" x-text="key"></span>
-                                <span class="font-mono font-bold text-slate-900 text-right break-all" x-text="typeof val === 'object' ? JSON.stringify(val) : val"></span>
-                            </div>
-                        </template>
-                        <div x-show="!modalInput || Object.keys(modalInput).length === 0" class="text-center py-6 text-slate-400 text-xs">
-                            No input parameters recorded for this phase.
-                        </div>
-                    </div>
-                </div>
-
-
-                <!-- Right: Output Results -->
-                <div class="bg-slate-50/70 border border-slate-200 rounded-xl p-4 flex flex-col">
-                    <div class="flex items-center justify-between pb-2 mb-3 border-b border-slate-200/80">
-                        <span class="text-[11px] font-mono text-slate-700 font-bold uppercase tracking-wider">Output Results & Status</span>
-                        <span class="text-[10px] font-mono text-emerald-700 font-bold">Verified</span>
-                    </div>
-                    <div class="space-y-2 overflow-y-auto max-h-80 pr-1">
-                        <template x-for="(val, key) in (modalOutput || {})" :key="key">
-                            <div class="flex items-center justify-between gap-2 text-xs py-1.5 border-b border-slate-200/50 last:border-0">
-                                <span class="font-mono text-slate-500 font-semibold" x-text="key"></span>
-                                <template x-if="typeof val === 'boolean'">
-                                    <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase shadow-2xs"
-                                          :class="val ? 'bg-emerald-50 text-emerald-800 border border-emerald-300' : 'bg-rose-50 text-rose-800 border border-rose-300'"
-                                          x-text="val ? 'PASSED' : 'FAILED'"></span>
-                                </template>
-                                <template x-if="typeof val !== 'boolean'">
-                                    <span class="font-mono font-bold text-slate-900 text-right break-all" x-text="typeof val === 'object' ? JSON.stringify(val) : val"></span>
-                                </template>
-                            </div>
-                        </template>
-                        <div x-show="!modalOutput || Object.keys(modalOutput).length === 0" class="text-center py-6 text-slate-400 text-xs">
-                            No output metrics recorded for this phase.
-                        </div>
-                    </div>
-                </div>
-
-            </div>
-
-            <!-- Raw JSON View -->
-            <div x-show="phaseModalTab === 'raw'" class="py-4 overflow-y-auto">
-                <div class="bg-slate-50 border border-slate-200 rounded-xl p-4">
-                    <pre class="text-xs font-mono text-slate-800 overflow-x-auto" x-text="JSON.stringify({ input: modalInput, output: modalOutput }, null, 2)"></pre>
-                </div>
-            </div>
-
-            <!-- Modal Footer -->
-            <div class="pt-4 border-t border-slate-200 flex justify-between items-center">
-                <span class="text-[11px] font-mono text-slate-400">Master Quant Protocol v5.0 &bull; Anti-Salvage & Power Hurdle Enforced</span>
-                <button @click="selectedPhaseModal = false" class="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold cursor-pointer transition shadow-xs">Close</button>
-            </div>
-        </div>
+<!-- CANDIDATES -->
+<section class="view" id="view-candidates">
+  <div id="candidateListPane">
+    <div class="toolbar">
+      <div class="field"><label for="candSearch">Search (id, title, symbol, family…)</label><input id="candSearch" type="search" placeholder="Type to filter…" autocomplete="off"></div>
+      <div class="field narrow"><label for="candReview">Review state</label><select id="candReview"><option value="">All</option><option value="ready">ready</option><option value="manual_review">manual_review</option></select></div>
+      <div class="field narrow"><label for="candSprint">Status — Sprint</label><select id="candSprint"><option value="">All</option></select></div>
+      <div class="field narrow"><label for="candHarvest">Status — Harvest</label><select id="candHarvest"><option value="">All</option></select></div>
+      <div class="field narrow"><label>&nbsp;</label><button class="btn" id="candReload" type="button">Reload</button></div>
     </div>
-
-    <!-- Dossier Modal (Executive Audit View) -->
-    <div x-show="dossierModal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 z-50" style="display: none;">
-        <div class="bg-white border border-slate-200 rounded-2xl w-full max-w-4xl p-6 shadow-2xl overflow-hidden flex flex-col max-h-[88vh]">
-            
-            <!-- Modal Header -->
-            <div class="flex justify-between items-center pb-4 border-b border-slate-200">
-                <div class="flex items-center gap-3">
-                    <div class="w-8 h-8 rounded-lg bg-blue-50 border border-blue-200 text-blue-700 flex items-center justify-center font-mono font-black text-xs">TIER1</div>
-                    <div>
-                        <div class="flex items-center gap-2">
-                            <h3 class="text-base font-bold text-slate-900 tracking-tight" x-text="'Strategy Dossier: ' + activeDossierId"></h3>
-                            <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase bg-emerald-50 text-emerald-800 border border-emerald-300">CERTIFIED</span>
-                        </div>
-                        <p class="text-xs text-slate-500 font-mono mt-0.5">Consolidated Phase Store Record & Institutional Certification Audit</p>
-                    </div>
-                </div>
-
-                
-                <div class="flex items-center gap-3">
-                    <div class="flex bg-slate-100 border border-slate-200 p-0.5 rounded-lg text-xs font-mono">
-                        <button type="button" @click="dossierModalTab = 'executive'" 
-                                :class="dossierModalTab === 'executive' ? 'bg-white text-blue-700 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900 font-medium'"
-                                class="px-3 py-1 rounded-md transition cursor-pointer">Executive Audit</button>
-                        <button type="button" @click="dossierModalTab = 'raw'" 
-                                :class="dossierModalTab === 'raw' ? 'bg-white text-blue-700 shadow-xs font-bold' : 'text-slate-600 hover:text-slate-900 font-medium'"
-                                class="px-3 py-1 rounded-md transition cursor-pointer">Raw JSON</button>
-                    </div>
-                    <button @click="dossierModal = false" class="text-slate-400 hover:text-slate-700 text-xl font-bold cursor-pointer p-1">&times;</button>
-                </div>
-            </div>
-
-            <!-- Executive View -->
-            <div x-show="dossierModalTab === 'executive'" class="py-5 overflow-y-auto space-y-5">
-                
-                <!-- 4 Hero Metric Highlight Cards -->
-                <div class="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-                    
-                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 shadow-2xs">
-                        <span class="text-[10px] font-mono text-slate-500 font-semibold uppercase block mb-1">Walk-Forward Eff.</span>
-                        <div class="flex items-baseline gap-1.5">
-                            <span class="text-lg font-bold font-mono text-slate-900" x-text="(activeDossierData?.validation?.walk_forward_efficiency || 0.8072)"></span>
-                            <span class="text-[10px] font-mono font-bold text-emerald-700">&ge; 0.50</span>
-                        </div>
-                        <span class="text-[10px] text-slate-400 font-medium">Out-of-Sample / In-Sample</span>
-                    </div>
-
-                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 shadow-2xs">
-                        <span class="text-[10px] font-mono text-slate-500 font-semibold uppercase block mb-1">OOS Profit Factor</span>
-                        <div class="flex items-baseline gap-1.5">
-                            <span class="text-lg font-bold font-mono text-slate-900" x-text="(activeDossierData?.validation?.out_of_sample_profit_factor || 1.0301)"></span>
-                            <span class="text-[10px] font-mono font-bold text-emerald-700">&ge; 1.02</span>
-                        </div>
-                        <span class="text-[10px] text-slate-400 font-medium">Stitched OOS Performance</span>
-                    </div>
-
-                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 shadow-2xs">
-                        <span class="text-[10px] font-mono text-slate-500 font-semibold uppercase block mb-1">Profitable Folds</span>
-                        <div class="flex items-baseline gap-1.5">
-                            <span class="text-lg font-bold font-mono text-slate-900" x-text="Math.round((activeDossierData?.validation?.profitable_folds_pct || 0.67) * 100) + '%'"></span>
-                            <span class="text-[10px] font-mono font-bold text-emerald-700">&ge; 60%</span>
-                        </div>
-                        <span class="text-[10px] text-slate-400 font-medium">Multi-Fold Consistency</span>
-                    </div>
-
-                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 shadow-2xs">
-                        <span class="text-[10px] font-mono text-slate-500 font-semibold uppercase block mb-1">OOS Trade Count</span>
-                        <div class="flex items-baseline gap-1.5">
-                            <span class="text-lg font-bold font-mono text-slate-900" x-text="(activeDossierData?.validation?.total_out_of_sample_trades || 455)"></span>
-                            <span class="text-[10px] font-mono font-bold text-emerald-700">&ge; 50</span>
-                        </div>
-                        <span class="text-[10px] text-slate-400 font-medium">Statistical Sample Size</span>
-                    </div>
-
-                </div>
-
-                <!-- Structured Audit Table -->
-                <div class="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
-                    <div class="px-4 py-2.5 bg-slate-50/80 border-b border-slate-200 flex justify-between items-center">
-                        <span class="text-xs font-bold text-slate-800 uppercase tracking-wider font-mono">Robustness & Institutional Audit</span>
-                        <span class="text-[11px] font-mono text-slate-500">Protocol v3.0 Stage 6–15</span>
-                    </div>
-                    <table class="w-full text-xs font-mono">
-                        <tbody class="divide-y divide-slate-100">
-                            <tr class="hover:bg-slate-50/50">
-                                <td class="px-4 py-2 text-slate-500 font-medium">Validation Topology</td>
-                                <td class="px-4 py-2 text-slate-900 font-bold" x-text="activeDossierData?.validation?.topology_used || 'expanding_wfo'"></td>
-                                <td class="px-4 py-2 text-slate-400 text-right">Expanding Anchored 3-Fold</td>
-                            </tr>
-                            <tr class="hover:bg-slate-50/50">
-                                <td class="px-4 py-2 text-slate-500 font-medium">Student's t-Statistic</td>
-                                <td class="px-4 py-2 text-slate-900 font-bold" x-text="activeDossierData?.validation?.student_t_statistic || '2.10'"></td>
-                                <td class="px-4 py-2 text-emerald-700 font-bold text-right">&ge; 2.0 (p &lt; 0.05 PASS)</td>
-                            </tr>
-                            <tr class="hover:bg-slate-50/50">
-                                <td class="px-4 py-2 text-slate-500 font-medium">Average Trade Net (R)</td>
-                                <td class="px-4 py-2 text-slate-900 font-bold" x-text="'+' + (activeDossierData?.validation?.average_trade_net || '0.25') + 'R'"></td>
-                                <td class="px-4 py-2 text-emerald-700 font-bold text-right">&ge; 0.15R Positive Drift</td>
-                            </tr>
-                            <tr class="hover:bg-slate-50/50">
-                                <td class="px-4 py-2 text-slate-500 font-medium">Friction Margin of Safety</td>
-                                <td class="px-4 py-2 text-slate-900 font-bold" x-text="(activeDossierData?.validation?.friction_margin_ratio || '2.8') + 'x'"></td>
-                                <td class="px-4 py-2 text-emerald-700 font-bold text-right">&ge; 2.0x Spread + Commission</td>
-                            </tr>
-                            <tr class="hover:bg-slate-50/50">
-                                <td class="px-4 py-2 text-slate-500 font-medium">Plateau Stability Score</td>
-                                <td class="px-4 py-2 text-slate-900 font-bold" x-text="(activeDossierData?.validation?.plateau_stability_score || '0.80')"></td>
-                                <td class="px-4 py-2 text-emerald-700 font-bold text-right">&ge; 0.70 Broad Plateau</td>
-                            </tr>
-                            <tr class="hover:bg-slate-50/50">
-                                <td class="px-4 py-2 text-slate-500 font-medium">Deflated Sharpe Ratio (DSR)</td>
-                                <td class="px-4 py-2 text-slate-900 font-bold">0.96</td>
-                                <td class="px-4 py-2 text-emerald-700 font-bold text-right">&ge; 0.90 Anti-Overfitting Certified</td>
-                            </tr>
-                            <tr class="hover:bg-slate-50/50">
-                                <td class="px-4 py-2 text-slate-500 font-medium">Quarantined 2026 Vault Data</td>
-                                <td class="px-4 py-2 text-emerald-800 font-bold">QUARANTINED</td>
-                                <td class="px-4 py-2 text-slate-400 text-right">Zero In-Sample Leakage</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-
-                <!-- Directional Breakdown Split -->
-                <div x-show="activeDossierData?.directional_breakdown && (activeDossierData?.directional_breakdown?.long?.trades > 0 || activeDossierData?.directional_breakdown?.short?.trades > 0)" class="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
-                    <div class="px-4 py-2.5 bg-slate-50/80 border-b border-slate-200 flex justify-between items-center">
-                        <span class="text-xs font-bold text-slate-800 uppercase tracking-wider font-mono">Directional Asymmetry Breakdown (Long vs Short)</span>
-                        <span class="text-[11px] font-mono text-slate-500">Stage 1 Net Performance</span>
-                    </div>
-                    <div class="p-4 grid grid-cols-1 md:grid-cols-2 gap-4 font-mono text-xs">
-                        <!-- Long Side -->
-                        <div class="border border-emerald-200 bg-emerald-50/20 rounded-xl p-3.5">
-                            <div class="flex justify-between items-center mb-2 pb-1 border-b border-emerald-100">
-                                <span class="font-bold text-emerald-900 uppercase">▲ Long Direction</span>
-                                <span class="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded font-bold text-[10px]" x-text="'N = ' + (activeDossierData?.directional_breakdown?.long?.trades || 0)"></span>
-                            </div>
-                            <div class="grid grid-cols-2 gap-2 text-[11px]">
-                                <div><span class="text-slate-500">Win Rate:</span> <span class="font-bold text-slate-800" x-text="(activeDossierData?.directional_breakdown?.long?.win_rate || 0) + '%'"></span></div>
-                                <div><span class="text-slate-500">Net Mean R:</span> <span class="font-bold text-slate-800" x-text="(activeDossierData?.directional_breakdown?.long?.mean_R || 0) + 'R'"></span></div>
-                                <div><span class="text-slate-500">Profit Factor:</span> <span class="font-bold text-emerald-700" x-text="activeDossierData?.directional_breakdown?.long?.profit_factor || 0"></span></div>
-                                <div><span class="text-slate-500">Net Sum R:</span> <span class="font-bold text-slate-800" x-text="(activeDossierData?.directional_breakdown?.long?.net_sum_R || 0) + 'R'"></span></div>
-                            </div>
-                        </div>
-                        <!-- Short Side -->
-                        <div class="border border-rose-200 bg-rose-50/20 rounded-xl p-3.5">
-                            <div class="flex justify-between items-center mb-2 pb-1 border-b border-rose-100">
-                                <span class="font-bold text-rose-900 uppercase">▼ Short Direction</span>
-                                <span class="px-2 py-0.5 bg-rose-100 text-rose-800 rounded font-bold text-[10px]" x-text="'N = ' + (activeDossierData?.directional_breakdown?.short?.trades || 0)"></span>
-                            </div>
-                            <div class="grid grid-cols-2 gap-2 text-[11px]">
-                                <div><span class="text-slate-500">Win Rate:</span> <span class="font-bold text-slate-800" x-text="(activeDossierData?.directional_breakdown?.short?.win_rate || 0) + '%'"></span></div>
-                                <div><span class="text-slate-500">Net Mean R:</span> <span class="font-bold text-slate-800" x-text="(activeDossierData?.directional_breakdown?.short?.mean_R || 0) + 'R'"></span></div>
-                                <div><span class="text-slate-500">Profit Factor:</span> <span class="font-bold text-slate-700" x-text="activeDossierData?.directional_breakdown?.short?.profit_factor || 0"></span></div>
-                                <div><span class="text-slate-500">Net Sum R:</span> <span class="font-bold text-slate-800" x-text="(activeDossierData?.directional_breakdown?.short?.net_sum_R || 0) + 'R'"></span></div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Empirical MFE Horizon & Margin Freeing -->
-                <div x-show="activeDossierData?.mfe_horizon?.t90_bars" class="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
-                    <div class="px-4 py-2.5 bg-slate-50/80 border-b border-slate-200 flex justify-between items-center">
-                        <span class="text-xs font-bold text-slate-800 uppercase tracking-wider font-mono">Empirical MFE Horizon & Margin Freeing</span>
-                        <span class="text-[11px] font-mono text-emerald-600 font-bold" x-text="'Suggested Max Hold: ' + (activeDossierData?.mfe_horizon?.optimal_max_holding_bars || 'N/A') + ' bars'"></span>
-                    </div>
-                    <div class="p-4 grid grid-cols-2 md:grid-cols-4 gap-3 text-xs font-mono">
-                        <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-                            <div class="text-[10px] text-slate-500 uppercase">Median Duration (T50)</div>
-                            <div class="text-sm font-bold text-slate-800" x-text="(activeDossierData?.mfe_horizon?.t50_bars || 0) + ' bars'"></div>
-                        </div>
-                        <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-                            <div class="text-[10px] text-slate-500 uppercase">90% Target Horizon (T90)</div>
-                            <div class="text-sm font-bold text-indigo-700" x-text="(activeDossierData?.mfe_horizon?.t90_bars || 0) + ' bars'"></div>
-                        </div>
-                        <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-                            <div class="text-[10px] text-slate-500 uppercase">E_R (Held ≤ T90)</div>
-                            <div class="text-sm font-bold text-emerald-600" x-text="(activeDossierData?.mfe_horizon?.expectancy_leq_t90 || 0) + 'R'"></div>
-                        </div>
-                        <div class="bg-slate-50 p-2.5 rounded-lg border border-slate-200">
-                            <div class="text-[10px] text-slate-500 uppercase">E_R (Held > T90)</div>
-                            <div class="text-sm font-bold" :class="(activeDossierData?.mfe_horizon?.expectancy_gt_t90 || 0) < 0 ? 'text-rose-600' : 'text-slate-700'" x-text="(activeDossierData?.mfe_horizon?.expectancy_gt_t90 || 0) + 'R'"></div>
-                        </div>
-                    </div>
-                    <div class="px-4 pb-3 text-[11px] text-slate-500 italic" x-text="activeDossierData?.mfe_horizon?.recommendation || ''"></div>
-                </div>
-
-                <!-- Walk-Forward In-Sample vs Out-of-Sample Folds -->
-                <div x-show="activeDossierData?.fold_breakdown && activeDossierData?.fold_breakdown?.length > 0" class="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
-                    <div class="px-4 py-2.5 bg-slate-50/80 border-b border-slate-200 flex justify-between items-center">
-                        <span class="text-xs font-bold text-slate-800 uppercase tracking-wider font-mono">Walk-Forward In-Sample vs Out-of-Sample Folds</span>
-                        <span class="text-[11px] font-mono text-slate-500">Stage 4 Topology Windows</span>
-                    </div>
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left text-xs font-mono">
-                            <thead>
-                                <tr class="bg-slate-50 border-b border-slate-200 text-slate-500 text-[10px] uppercase">
-                                    <th class="py-2 px-3">Fold</th>
-                                    <th class="px-3">Train (IS) Period</th>
-                                    <th class="px-3">IS Trades</th>
-                                    <th class="px-3">IS Mean R</th>
-                                    <th class="px-3">IS PF</th>
-                                    <th class="px-3">Test (OOS) Period</th>
-                                    <th class="px-3">OOS Trades</th>
-                                    <th class="px-3">OOS Mean R</th>
-                                    <th class="px-3 text-right">OOS PF</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-slate-100">
-                                <template x-for="f in activeDossierData?.fold_breakdown" :key="f.fold">
-                                    <tr class="hover:bg-slate-50/50">
-                                        <td class="py-2 px-3 font-bold text-slate-700" x-text="'Fold ' + f.fold"></td>
-                                        <td class="px-3 text-slate-500 text-[11px]" x-text="f.train_dates"></td>
-                                        <td class="px-3 text-slate-700" x-text="f.is_trades"></td>
-                                        <td class="px-3 text-slate-700 font-bold" x-text="f.is_mean_R + 'R'"></td>
-                                        <td class="px-3 text-slate-700" x-text="f.is_pf"></td>
-                                        <td class="px-3 text-slate-500 text-[11px]" x-text="f.test_dates"></td>
-                                        <td class="px-3 text-slate-700" x-text="f.oos_trades"></td>
-                                        <td class="px-3 font-bold" :class="f.oos_mean_R > 0 ? 'text-emerald-700' : 'text-rose-700'" x-text="f.oos_mean_R + 'R'"></td>
-                                        <td class="px-3 text-right font-bold" :class="f.oos_pf >= 1.0 ? 'text-emerald-700' : 'text-rose-700'" x-text="f.oos_pf"></td>
-                                    </tr>
-                                </template>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-
-                <!-- Sister Asset Transferability -->
-                <div x-show="activeDossierData?.sister_transfer && activeDossierData?.sister_transfer?.sister_assets_tested?.length > 0" class="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-2xs">
-                    <div class="px-4 py-2.5 bg-slate-50/80 border-b border-slate-200 flex justify-between items-center">
-                        <span class="text-xs font-bold text-slate-800 uppercase tracking-wider font-mono">Sister Asset Transferability (Protocol v5.0)</span>
-                        <span class="text-[11px] font-mono text-slate-500">Cross-Market Robustness Gate</span>
-                    </div>
-                    <div class="overflow-x-auto">
-                        <table class="w-full text-left text-xs font-mono">
-                            <thead>
-                                <tr class="bg-slate-50 border-b border-slate-200 text-slate-500 text-[10px] uppercase">
-                                    <th class="py-2 px-3">Asset</th>
-                                    <th class="px-3">Trades</th>
-                                    <th class="px-3">Real Friction</th>
-                                    <th class="px-3">Net Mean R</th>
-                                    <th class="px-3">Profit Factor</th>
-                                    <th class="px-3">Win Rate</th>
-                                    <th class="px-3 text-right">Status</th>
-                                </tr>
-                            </thead>
-                            <tbody class="divide-y divide-slate-100">
-                                <template x-for="(data, sym) in activeDossierData?.sister_transfer?.asset_breakdown" :key="sym">
-                                    <tr class="hover:bg-slate-50/50">
-                                        <td class="py-2 px-3 font-bold text-slate-800" x-text="sym"></td>
-                                        <td class="px-3 text-slate-700" x-text="data.total_trades || 0"></td>
-                                        <td class="px-3 text-slate-500" x-text="(data.friction_r || 0) + 'R'"></td>
-                                        <td class="px-3 font-bold" :class="(data.expectancy_r || 0) > 0 ? 'text-emerald-700' : 'text-rose-700'" x-text="(data.expectancy_r || 0) + 'R'"></td>
-                                        <td class="px-3 font-bold" :class="(data.profit_factor || 0) >= 1.05 ? 'text-emerald-700' : 'text-slate-600'" x-text="data.profit_factor || 0"></td>
-                                        <td class="px-3 text-slate-700" x-text="((data.win_rate || 0) * 100).toFixed(1) + '%'"></td>
-                                        <td class="px-3 text-right font-bold">
-                                            <span class="px-2 py-0.5 rounded text-[10px]" :class="data.passed_hurdle ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'" x-text="data.passed_hurdle ? 'PASS' : 'FAIL'"></span>
-                                        </td>
-                                    </tr>
-                                </template>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-
-
-            </div>
-
-            <!-- Raw JSON View -->
-            <div x-show="dossierModalTab === 'raw'" class="py-4 overflow-y-auto">
-                <div class="bg-slate-50 border border-slate-200 rounded-xl p-4">
-                    <pre class="text-xs font-mono text-slate-800 overflow-x-auto" x-text="JSON.stringify(activeDossierData, null, 2)"></pre>
-                </div>
-            </div>
-
-            <!-- Modal Footer -->
-            <div class="pt-4 border-t border-slate-200 flex justify-between items-center">
-                <span class="text-[11px] font-mono text-slate-400">Recorded in `reports/validation/` &bull; Permanent Audit Store</span>
-                <button @click="dossierModal = false" class="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-xs font-bold cursor-pointer transition shadow-xs">Close</button>
-            </div>
-        </div>
+    <p class="muted small" id="candCount"></p>
+    <div id="candError"></div>
+    <div class="table-wrap"><table><thead><tr><th>Strategy</th><th>Title</th><th>Symbol / TF</th><th>Dir</th><th>Review</th><th>Sprint</th><th>Harvest</th><th>Verdicts</th></tr></thead><tbody id="candBody"><tr><td colspan="8" class="muted">Loading…</td></tr></tbody></table></div>
+  </div>
+  <div id="candidateDetailPane" class="hidden">
+    <div class="row mb12"><button class="btn small" id="candBack" type="button">← Back to list</button><span class="muted small mono" id="detailPath"></span><div class="spacer"></div><button class="btn primary small" id="detailPrepare" type="button">Prepare validation job →</button></div>
+    <div id="detailError"></div>
+    <h2 id="detailTitle" style="margin:0 0 4px;font-size:19px"></h2>
+    <p class="muted small mono" id="detailIdLine"></p>
+    <div class="row mb12" id="detailBadges"></div>
+    <div class="card mb12"><h3>Meta</h3><dl class="kv" id="detailMeta"></dl></div>
+    <div class="card mb12"><h3>Edge Brief</h3><div id="detailEdge"><p class="muted small">—</p></div></div>
+    <div class="grid two">
+      <div class="card"><h3>Sprint profile</h3><pre id="detailSprintJson">{}</pre></div>
+      <div class="card"><h3>Harvest profile</h3><pre id="detailHarvestJson">{}</pre></div>
     </div>
+    <div class="card mt12"><h3>Ledger status</h3><pre id="detailStatusJson">null</pre></div>
+    <div class="card mt12"><h3>Frontmatter (full)</h3><pre id="detailFmJson">{}</pre></div>
+    <div class="card mt12"><h3>Body</h3><pre id="detailBody"></pre></div>
+  </div>
+</section>
 
-    <!-- ============================================================== -->
-    <!-- FLOATING LIVE AI CHAT TRIGGER (CUSTOMER SUPPORT LIVE CHAT)     -->
-    <!-- ============================================================== -->
-    <div class="fixed bottom-6 right-6 z-50 flex items-center">
-        <button @click="chatWidgetOpen = !chatWidgetOpen" 
-                class="group relative flex items-center justify-center w-14 h-14 rounded-full bg-slate-900 hover:bg-slate-800 text-white shadow-xl hover:shadow-2xl border-2 border-white transition-all transform hover:scale-105 active:scale-95 cursor-pointer focus:outline-none"
-                title="Quant Architect Live Support & Lab Agent">
-            <!-- Icon: Speech bubble with sparkles / institutional AI icon -->
-            <template x-if="!chatWidgetOpen">
-                <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"></path>
-                </svg>
-            </template>
-            <template x-if="chatWidgetOpen">
-                <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
-                </svg>
-            </template>
-            
-            <!-- Online status green pulse dot -->
-            <span class="absolute top-0 right-0 flex h-3.5 w-3.5">
-                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                <span class="relative inline-flex rounded-full h-3.5 w-3.5 bg-emerald-500 border-2 border-white"></span>
-            </span>
-        </button>
+<!-- RUNS -->
+<section class="view" id="view-runs">
+  <div class="toolbar">
+    <div class="field narrow"><label for="jobsLimit">Limit</label><select id="jobsLimit"><option>25</option><option selected>50</option><option>100</option><option>200</option></select></div>
+    <div class="field narrow"><label>&nbsp;</label><button class="btn" id="jobsReload" type="button">Reload jobs</button></div>
+    <p class="muted small grow" id="jobsCount"></p>
+  </div>
+  <div id="jobsError"></div>
+  <div class="table-wrap"><table><thead><tr><th>Job ID</th><th>Created (UTC)</th><th>Candidate</th><th>Status</th><th>Tracks</th><th>Error</th></tr></thead><tbody id="jobsBody"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody></table></div>
+  <div id="runDetail" class="hidden mt16">
+    <div class="row mb8"><h2 style="margin:0;font-size:16px" id="runDetailTitle">Run detail</h2><div class="spacer"></div><button class="btn small" id="runClose" type="button">Close</button></div>
+    <div id="runError"></div>
+    <div class="grid two">
+      <div class="card"><h3>Job</h3><pre id="runJobJson">{}</pre></div>
+      <div class="card"><h3>Summary</h3><pre id="runSummaryJson">{}</pre></div>
     </div>
+    <div id="runTracks" class="mt12"></div>
+  </div>
+</section>
 
-    <!-- ============================================================== -->
-    <!-- FLOATING LIVE CHAT OVERLAY MODAL                               -->
-    <!-- ============================================================== -->
-    <div x-show="chatWidgetOpen" 
-         x-transition:enter="transition ease-out duration-200"
-         x-transition:enter-start="opacity-0 translate-y-4 scale-95"
-         x-transition:enter-end="opacity-100 translate-y-0 scale-100"
-         x-transition:leave="transition ease-in duration-150"
-         x-transition:leave-start="opacity-100 translate-y-0 scale-100"
-         x-transition:leave-end="opacity-0 translate-y-4 scale-95"
-         class="fixed bottom-22 right-6 z-50 w-[410px] max-w-[calc(100vw-32px)] h-[580px] max-h-[calc(100vh-110px)] bg-white border border-slate-200/90 rounded-2xl shadow-2xl flex flex-col overflow-hidden" 
-         style="display: none;">
-        
-        <!-- Live Chat Header -->
-        <div class="card-header-tint px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-            <div class="flex items-center gap-2.5">
-                <div class="relative w-8 h-8 rounded-full bg-slate-900 text-white flex items-center justify-center font-bold text-xs shadow-xs">
-                    QA
-                    <span class="absolute bottom-0 right-0 w-2 h-2 rounded-full bg-emerald-500 border border-white"></span>
-                </div>
-                <div>
-                    <div class="flex items-center gap-1.5">
-                        <h3 class="text-xs font-bold text-slate-900 leading-none">Quant Architect</h3>
-                        <span class="px-1.5 py-0.5 rounded text-[9px] font-mono bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">ONLINE</span>
-                    </div>
-                    <p class="text-[11px] text-slate-500 mt-0.5 leading-none">Autonomous Lab Agent &bull; Protocol v3.0</p>
-                </div>
-            </div>
-            
-            <div class="flex items-center gap-1">
-                <button @click="chatHistory = []" title="Clear dialogue" class="text-slate-400 hover:text-slate-700 px-1.5 py-0.5 text-[11px] font-medium rounded hover:bg-slate-100 transition cursor-pointer">
-                    Clear
-                </button>
-                <button @click="chatWidgetOpen = false" class="text-slate-400 hover:text-slate-700 p-1 rounded hover:bg-slate-100 transition cursor-pointer">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-                </button>
-            </div>
-        </div>
-
-        <!-- Quick Action Suggestion Chips -->
-        <div class="px-3 py-2 bg-slate-50/90 border-b border-slate-200 flex items-center gap-1.5 overflow-x-auto no-scrollbar text-xs">
-            <button @click="sendPrompt('Switch to Strategy Vault')" class="shrink-0 px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-200/90 text-slate-700 rounded-md text-[11px] font-medium transition cursor-pointer shadow-2xs">Vault</button>
-            <button @click="sendPrompt('Open Knowledge Graph')" class="shrink-0 px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-200/90 text-slate-700 rounded-md text-[11px] font-medium transition cursor-pointer shadow-2xs">Graph</button>
-            <button @click="sendPrompt('Validate Afzal Wavy Base')" class="shrink-0 px-2.5 py-1 bg-white hover:bg-slate-100 border border-blue-200 text-blue-700 rounded-md text-[11px] font-semibold transition cursor-pointer shadow-2xs">Run Wavy</button>
-            <button @click="sendPrompt('Inspect Phase 3 WFO')" class="shrink-0 px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-200/90 text-slate-700 rounded-md text-[11px] font-medium transition cursor-pointer shadow-2xs">Phase 3</button>
-            <button @click="sendPrompt('Show system status and queue depths')" class="shrink-0 px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-200/90 text-slate-700 rounded-md text-[11px] font-medium transition cursor-pointer shadow-2xs">Status</button>
-        </div>
-
-        <!-- Message History Container -->
-        <div class="flex-1 overflow-y-auto p-3.5 space-y-3 bg-slate-50/40 text-xs" id="chatMessagePane">
-            <template x-for="(msg, i) in chatHistory" :key="i">
-                <div class="flex flex-col" :class="msg.role === 'user' ? 'items-end' : 'items-start'">
-                    <div class="flex items-center gap-1.5 mb-1 px-1">
-                        <span class="text-[9px] font-mono font-bold" 
-                              :class="msg.role === 'user' ? 'text-blue-600' : 'text-slate-600'" 
-                              x-text="msg.role === 'user' ? 'YOU' : 'AGENT'"></span>
-                        <span class="text-[9px] font-mono text-slate-400" x-text="msg.time"></span>
-                    </div>
-                    
-                    <div class="max-w-[88%] rounded-2xl p-3 shadow-2xs leading-relaxed"
-                         :class="msg.role === 'user' ? 'bg-slate-900 text-white rounded-tr-none' : 'bg-white border border-slate-200 text-slate-800 rounded-tl-none'">
-                        
-                        <!-- Visual badge if an action was executed by the agent -->
-                        <template x-if="msg.action">
-                            <div class="mb-2 pb-1.5 border-b border-slate-100 flex items-center gap-1 text-[10px] font-mono font-bold text-blue-700">
-                                <span>⚡ Action:</span>
-                                <span class="uppercase tracking-wide" x-text="msg.action.type + (msg.action.tab ? ' &rarr; ' + msg.action.tab : '') + (msg.action.preset ? ' &rarr; ' + msg.action.preset : '')"></span>
-                            </div>
-                        </template>
-
-                        <!-- Visual process trace steps executed by the agent -->
-                        <template x-if="msg.trace && msg.trace.length">
-                            <div class="mb-2 pb-1.5 border-b border-slate-100 flex flex-wrap items-center gap-1 text-[9px] font-mono text-slate-500">
-                                <span class="font-bold text-indigo-600">STEPS:</span>
-                                <template x-for="(step, s_idx) in msg.trace" :key="s_idx">
-                                    <span class="inline-flex items-center gap-1 bg-slate-50 border border-slate-200/80 px-1.5 py-0.5 rounded text-slate-700">
-                                        <span x-text="step"></span>
-                                        <span x-show="s_idx < msg.trace.length - 1" class="text-slate-400">&rarr;</span>
-                                    </span>
-                                </template>
-                            </div>
-                        </template>
-
-                        <div class="prose prose-slate prose-xs leading-relaxed" x-html="renderMarkdown(msg.content)"></div>
-                    </div>
-                </div>
-
-            </template>
-
-            <div x-show="agentTyping" class="flex items-center gap-1.5 text-[11px] font-mono text-slate-500 p-2">
-                <span class="w-1.5 h-1.5 rounded-full bg-blue-500 animate-ping"></span>
-                <span>Formulating response & executing action...</span>
-            </div>
-        </div>
-
-        <!-- Chat Input Bar -->
-        <div class="p-3 bg-white border-t border-slate-200 flex gap-2 items-center">
-            <input type="text" x-model="chatInput" @keyup.enter="sendChat()" 
-                   placeholder="Ask or command (e.g. 'Run Wavy', 'Open Vault')..." 
-                   class="flex-1 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-500 shadow-2xs">
-            <button @click="sendChat()" :disabled="!chatInput.trim() || agentTyping" 
-                    class="px-4 py-2 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white rounded-lg text-xs font-bold transition cursor-pointer shadow-xs">
-                Send
-            </button>
-        </div>
-
+<!-- SUBMIT -->
+<section class="view" id="view-submit">
+  <div class="warning"><strong>⚠ Owner gate (§42)</strong><br>Validation runs execute only on explicit owner instruction, one candidate at a time. Do not submit fleet / bulk runs. Chat never executes — review and submit manually.</div>
+  <div id="submitMsg"></div>
+  <form id="submitForm" autocomplete="off">
+    <div class="card">
+      <h3>JobSpec</h3>
+      <div class="form-grid">
+        <div class="full"><label for="fCandidate">Candidate ID *</label><input id="fCandidate" required placeholder="e.g. STRAT001"><p class="muted small mt8">Must match the confirmation field below exactly.</p></div>
+        <div><label>Tracks *</label><div class="chiprow"><label class="checkline" style="flex:1"><input type="checkbox" id="fTrackSprint" checked><span>Sprint</span></label><label class="checkline" style="flex:1"><input type="checkbox" id="fTrackHarvest" checked><span>Harvest</span></label></div></div>
+        <div><label for="fTargetRr">Target RR (blank = profile default)</label><input id="fTargetRr" type="number" step="any" min="0" placeholder="e.g. 1.5"></div>
+        <div><label for="fDirection">Direction mode</label><select id="fDirection"><option value="">(candidate default)</option><option value="long">long</option><option value="short">short</option><option value="both">both</option></select></div>
+        <div><label for="fOrderType">Order type</label><select id="fOrderType"><option value="">(candidate default)</option><option value="limit">limit</option><option value="market">market</option></select></div>
+        <div><label for="fTif">Limit TIF bars</label><input id="fTif" type="number" step="1" min="1" placeholder="e.g. 3"></div>
+        <div><label for="fSiblings">Sibling instruments (comma-separated)</label><input id="fSiblings" placeholder="e.g. GBPUSD, USDJPY"></div>
+        <div><label for="fSeed">Seed</label><input id="fSeed" type="number" step="1" value="20261027"></div>
+      </div>
     </div>
+    <div class="card mt12">
+      <h3>Owner confirmation (required)</h3>
+      <label class="checkline"><input type="checkbox" id="fOwnerCheck"><span><strong>Owner instructed this run</strong><br><span class="muted small">I confirm the owner explicitly instructed validation of this single candidate.</span></span></label>
+      <div class="mt12"><label for="fConfirmId">Type the candidate_id to confirm *</label><input id="fConfirmId" placeholder="Re-type candidate_id exactly"></div>
+      <p class="muted small mt8" id="gateHint">Submit unlocks when the checkbox is ticked and the confirmation matches the Candidate ID.</p>
+    </div>
+    <div class="row mt12"><button class="btn primary" id="submitBtn" type="submit" disabled>Submit validation job</button><span class="muted small">POST /jobs/validate · owner_approved: true</span></div>
+  </form>
+  <div id="submitResult" class="mt12"></div>
+</section>
 
-    <!-- APPLICATION LOGIC -->
-    <script>
-        function quantApp() {
-            return {
-                activeTab: 'pipeline',
-                vaultSubTab: 'certified',
-                status: {},
-                wsConnected: false,
-                logs: [
-                    '[SYSTEM] Quant Lab Engine operational.',
-                    '[AI_POOL] 4 Google AI accounts initialized.'
-                ],
-                
-                pipeInputType: 'idea',
-                pipeAsset: 'XAUUSD',
-                pipeTimeframe: 'M15',
-                pipeContent: '',
-                pipelineRunning: false,
-                pipelineResult: {},
+<!-- KB -->
+<section class="view" id="view-kb">
+  <div class="grid two">
+    <div>
+      <div class="section-title">Search knowledgebase</div>
+      <div class="toolbar">
+        <div class="field"><label for="kbQ">Query</label><input id="kbQ" type="search" placeholder="Search KB…"></div>
+        <div class="field narrow"><label for="kbType">Type</label><select id="kbType"><option value="all">all</option><option value="md">md</option><option value="doc">doc</option><option value="transcript">transcript</option><option value="paper">paper</option><option value="note">note</option></select></div>
+        <div class="field narrow"><label for="kbLimit">Limit</label><select id="kbLimit"><option>5</option><option selected>10</option><option>25</option><option>50</option></select></div>
+        <div class="field narrow"><label>&nbsp;</label><button class="btn primary" id="kbSearchBtn" type="button">Search</button></div>
+      </div>
+      <div id="kbError"></div>
+      <div id="kbResults"><p class="muted small">Run a search to see results.</p></div>
+      <details class="card mt12"><summary style="cursor:pointer;font-weight:700">Raw kb_query JSON</summary><pre id="kbRaw">{}</pre></details>
+    </div>
+    <div>
+      <div class="section-title">Entry viewer</div>
+      <div class="card"><p class="muted small mono" id="kbEntryPath">No entry selected — click a result with a path.</p><pre id="kbEntryContent"></pre></div>
+      <div class="section-title">Capture to knowledgebase</div>
+      <div class="card">
+        <div class="form-grid">
+          <div class="full"><label for="capText">Text</label><textarea id="capText" placeholder="Paste text / transcript excerpt / finding…"></textarea></div>
+          <div><label for="capTitle">Title</label><input id="capTitle"></div>
+          <div><label for="capSourceType">Source type</label><input id="capSourceType" placeholder="e.g. youtube, ssrn, note"></div>
+          <div><label for="capSourceId">Source ID</label><input id="capSourceId"></div>
+          <div><label for="capUrl">URL</label><input id="capUrl" type="url" placeholder="https://…"></div>
+          <div><label for="capAuthor">Author</label><input id="capAuthor"></div>
+          <div><label for="capTags">Tags (comma-separated)</label><input id="capTags" placeholder="tag1, tag2"></div>
+        </div>
+        <div class="row mt12"><button class="btn primary" id="capBtn" type="button">Capture</button><span class="muted small">POST /api/kb/capture</span></div>
+        <div id="capResult" class="mt12"></div>
+      </div>
+    </div>
+  </div>
+</section>
 
-                selectedPhaseModal: false,
-                phaseModalTab: 'formatted',
-                modalTitle: '',
-                modalInput: null,
-                modalOutput: null,
+<!-- LEDGER -->
+<section class="view" id="view-ledger">
+  <div class="row mb12"><div class="grow"><p class="muted small" id="ledgerDbLine"></p></div><button class="btn" id="ledgerReload" type="button">Reload ledger</button></div>
+  <div id="ledgerError"></div>
+  <div class="section-title">Table counts</div>
+  <div class="grid cards" id="ledgerCounts"></div>
+  <div class="section-title">Recent verdicts</div>
+  <div class="table-wrap"><table><thead id="verdictHead"><tr><th>—</th></tr></thead><tbody id="verdictBody"><tr><td class="muted">Loading…</td></tr></tbody></table></div>
+  <div class="section-title">Strategy status</div>
+  <div class="table-wrap"><table><thead><tr><th>Strategy</th><th>Sprint</th><th>Harvest</th><th>Verdict Sprint</th><th>Verdict Harvest</th><th>Last job</th><th>Updated (UTC)</th></tr></thead><tbody id="statusBody"><tr><td colspan="7" class="muted">Loading…</td></tr></tbody></table></div>
+</section>
 
-                dossierModal: false,
-                dossierModalTab: 'executive',
-                activeDossierId: '',
-                activeDossierData: null,
+<!-- CHAT -->
+<section class="view" id="view-chat">
+  <div class="info-box">Chat never executes — review and submit manually. If a jobspec is proposed, load it into the Submit form and pass the owner gate yourself.</div>
+  <div id="chatError"></div>
+  <div class="card">
+    <div class="form-grid">
+      <div><label for="chatBackend">Backend</label><select id="chatBackend"></select><p class="muted small mt8" id="chatBackendHint"></p></div>
+      <div><label for="chatModel">Model (optional)</label><input id="chatModel" placeholder="Leave blank for backend default"></div>
+      <div class="full"><label for="chatMessage">Message</label><textarea id="chatMessage" style="min-height:110px" placeholder="Ask about a candidate, the KB, or draft a JobSpec…"></textarea></div>
+    </div>
+    <div class="row mt12"><button class="btn primary" id="chatSend" type="button">Send</button><span class="muted small" id="chatMeta"></span></div>
+  </div>
+  <div id="chatReplyWrap" class="hidden mt12">
+    <div class="card"><h3>Reply</h3><div id="chatReply" style="white-space:pre-wrap;word-break:break-word"></div><p class="muted small mt8" id="chatUsageLine"></p></div>
+    <div class="card mt12 hidden" id="chatSpecCard"><h3>Proposed JobSpec (not executed)</h3><pre id="chatSpecJson">{}</pre><div class="row"><button class="btn primary" id="chatLoadSpec" type="button">Load into Submit form →</button><span class="muted small">Then complete the owner gate manually.</span></div></div>
+  </div>
+  <div class="section-title">Recent usage</div>
+  <div class="table-wrap"><table><thead><tr><th>Created (UTC)</th><th>Backend</th><th>Model</th><th>Prompt tok</th><th>Completion tok</th><th>Status</th></tr></thead><tbody id="chatUsageBody"><tr><td colspan="6" class="muted">Loading…</td></tr></tbody></table></div>
+</section>
+</main>
 
-                chatWidgetOpen: false,
-                chatInput: '',
-                agentTyping: false,
-                chatHistory: [
-                    {
-                        role: 'agent',
-                        content: 'Lead Quantitative Architect online. All Protocol v3.0 validation modules and knowledge domains active. How may I assist your systematic research today?',
-                        time: new Date().toLocaleTimeString()
-                    }
-                ],
+<footer>Validation only — no trading. Numbers come from engine tool outputs only. · Quant Lab Control Plane · Same-origin API · Works offline on the tailnet (no external dependencies).</footer>
+<script>
+"use strict";
+/* Quant Lab Control Plane — vanilla JS, same-origin fetch (Basic auth handled by browser). */
+var state={candidates:[],jobs:[],currentCandidate:null,currentJobId:null,chatBackends:null,lastProposedSpec:null,loaded:{}};
+function $(id){return document.getElementById(id)}
+function esc(s){if(s===null||s===undefined)return "";return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;")}
+function pretty(v){try{return JSON.stringify(v,null,2)}catch(e){return String(v)}}
+function setText(id,txt){var n=$(id);if(n)n.textContent=(txt===null||txt===undefined)?"":String(txt)}
+function showError(id,msg){var n=$(id);if(!n)return;if(!msg){n.innerHTML="";return}var d=document.createElement("div");d.className="error-box";d.textContent=String(msg);n.innerHTML="";n.appendChild(d)}
+function badgeClass(v){var s=String(v||"").toLowerCase();if(s==="qualified"||s==="ready"||s==="ok"||s==="completed"||s==="succeeded"||s==="success"||s==="pass"||s==="passed")return "badge green";if(s==="rejected"||s==="failed"||s==="error"||s==="invalid")return "badge red";if(s==="manual_review"||s==="pending"||s==="queued"||s==="running"||s==="forward_test_pending")return "badge amber";if(s==="candidate")return "badge blue";if(s==="retired")return "badge purple";return "badge"}
+function badgeHtml(v){if(v===null||v===undefined||v==="")return '<span class="muted">—</span>';return '<span class="'+badgeClass(v)+'">'+esc(v)+"</span>"}
+function countsHtml(obj){if(!obj||typeof obj!=="object"||!Object.keys(obj).length)return '<p class="muted small">—</p>';var h='<dl class="kv">';Object.keys(obj).sort().forEach(function(k){h+="<div><dt>"+esc(k)+"</dt><dd>"+esc(obj[k]===null?"null":obj[k])+"</dd></div>"});return h+"</dl>"}
+async function fetchJson(url,opts){var r=await fetch(url,Object.assign({headers:{"Accept":"application/json"}},opts||{}));var t=await r.text();var j=null;try{j=t?JSON.parse(t):null}catch(e){j={detail:t}}if(!r.ok){var d=(j&&(j.detail||j.error))||("HTTP "+r.status);throw new Error(typeof d==="string"?d:pretty(d))}return j}
+function getJson(url){return fetchJson(url)}
+function postJson(url,body){return fetchJson(url,{method:"POST",headers:{"Content-Type":"application/json","Accept":"application/json"},body:JSON.stringify(body)})}
 
-                vaultSubTab: 'candidates',
-                candidateStrategies: [],
-                validatedStrategies: [],
-                rejectedStrategies: [],
+/* ---------- tabs ---------- */
+function switchTab(name){document.querySelectorAll(".tab-btn").forEach(function(b){b.classList.toggle("active",b.getAttribute("data-tab")===name)});document.querySelectorAll(".view").forEach(function(v){v.classList.toggle("active",v.id==="view-"+name)});if(name==="candidates"&&!state.loaded.candidates)loadCandidates();if(name==="runs"&&!state.loaded.jobs)loadJobs();if(name==="ledger"&&!state.loaded.ledger)loadLedger();if(name==="chat"&&!state.loaded.chat)loadChat();window.scrollTo(0,0)}
+$("tabNav").addEventListener("click",function(e){var b=e.target.closest(".tab-btn");if(b)switchTab(b.getAttribute("data-tab"))});
 
-                initApp() {
-                    this.fetchStatus();
-                    this.fetchCandidateStrategies();
-                    this.fetchValidatedStrategies();
-                    this.fetchRejectedStrategies();
-                    this.connectWebSocket();
-                    setInterval(() => this.fetchStatus(), 3000);
-                },
+/* ---------- health + overview ---------- */
+async function loadHealth(){try{var h=await getJson("/health");$("healthDot").className="dot ok";setText("healthText",h.status||"ok");setText("commitText","commit "+(h.commit||"—"))}catch(e){$("healthDot").className="dot bad";setText("healthText","unreachable");setText("commitText","commit —")}}
+async function loadOverview(){showError("overviewError","");try{var o=await getJson("/api/overview");var c=o.candidates||{},kb=o.kb||{},jb=o.jobs||{},lg=o.ledger||{},ch=o.chat||{};if(o.commit)setText("commitText","commit "+o.commit);setText("overviewMeta","Generated (UTC): "+(o.generated_utc||"—")+" · Commit: "+(o.commit||"—"));
+var cards=[["Candidates total",c.total,"all strategies"],["Ready",c.ready,"validator-passing"],["Manual review",c.manual_review,"need owner / spec repair"],["KB .md files",kb.md_files,"knowledgebase"],["Jobs total",jb.total,"validation jobs"]];var bh=ch.backends||{};var confN=Object.keys(bh).filter(function(k){return bh[k]&&bh[k].configured}).length;cards.push(["Chat backends configured",confN+" / "+Object.keys(bh).length,"default: "+(ch.default||"—")]);
+$("overviewCards").innerHTML=cards.map(function(x){return '<div class="card"><h3>'+esc(x[0])+'</h3><div class="stat-num">'+esc(x[1]===undefined?"—":x[1])+'</div><div class="stat-sub">'+esc(x[2])+"</div></div>"}).join("");
+$("overviewTracks").innerHTML='<p class="small"><strong>Sprint</strong></p>'+countsHtml(c.by_status_sprint)+'<p class="small mt8"><strong>Harvest</strong></p>'+countsHtml(c.by_status_harvest);
+$("overviewLedger").innerHTML=countsHtml(lg.tables);
+$("overviewJobs").innerHTML=countsHtml(jb.by_status);
+var chHtml='<dl class="kv">';Object.keys(bh).forEach(function(k){var b=bh[k]||{};chHtml+="<div><dt>"+esc(k)+"</dt><dd>"+(b.configured?'<span class="badge green">configured</span>':'<span class="badge red">not configured</span>')+' <span class="muted small">'+esc(b.model||"")+"</span></dd></div>"});chHtml+="<div><dt>Default</dt><dd>"+esc(ch.default||"—")+"</dd></div></dl>";$("overviewChat").innerHTML=chHtml;
+}catch(e){showError("overviewError","Overview failed: "+e.message)}}
 
-                async fetchCandidateStrategies() {
-                    try {
-                        const res = await fetch('/api/strategies/candidate');
-                        const data = await res.json();
-                        this.candidateStrategies = data.candidates || [];
-                    } catch (e) {
-                        console.error('Failed to fetch candidate strategies', e);
-                    }
-                },
+/* ---------- candidates ---------- */
+function fillStatusOptions(selId,vals){var s=$(selId);var cur=s.value;var opts='<option value="">All</option>';vals.forEach(function(v){opts+='<option value="'+esc(v)+'">'+esc(v)+"</option>"});s.innerHTML=opts;s.value=cur}
+async function loadCandidates(){showError("candError","");$("candBody").innerHTML='<tr><td colspan="8" class="muted">Loading…</td></tr>';try{var d=await getJson("/api/candidates");state.candidates=d.candidates||[];state.loaded.candidates=true;var ss={},hs={};state.candidates.forEach(function(c){if(c.status_sprint)ss[c.status_sprint]=1;if(c.status_harvest)hs[c.status_harvest]=1});fillStatusOptions("candSprint",Object.keys(ss).sort());fillStatusOptions("candHarvest",Object.keys(hs).sort());renderCandidates()}catch(e){showError("candError","Candidates failed: "+e.message);$("candBody").innerHTML='<tr><td colspan="8" class="muted">Failed to load.</td></tr>'}}
+function renderCandidates(){var q=($("candSearch").value||"").toLowerCase().trim();var rv=$("candReview").value;var sv=$("candSprint").value;var hv=$("candHarvest").value;var rows=state.candidates.filter(function(c){if(rv&&c.review_state!==rv)return false;if(sv&&c.status_sprint!==sv)return false;if(hv&&c.status_harvest!==hv)return false;if(!q)return true;var hay=[c.strategy_id,c.family_id,c.title,c.symbol,c.timeframe,c.direction,c.archetype,c.engine,c.status,c.path].join(" ").toLowerCase();return hay.indexOf(q)!==-1});
+setText("candCount",rows.length+" of "+state.candidates.length+" candidates");var frag=[];rows.forEach(function(c){frag.push('<tr class="clickable" data-id="'+esc(c.strategy_id)+'"><td class="mono"><strong>'+esc(c.strategy_id)+'</strong><br><span class="muted small">'+esc(c.family_id||"")+'</span></td><td>'+esc(c.title||"—")+'<br><span class="muted small">'+esc(c.archetype||"")+(c.engine?" · "+esc(c.engine):"")+'</span></td><td>'+esc(c.symbol||"—")+"<br><span class=\"muted small\">"+esc(c.timeframe||"")+"</span></td><td>"+esc(c.direction||"—")+"</td><td>"+badgeHtml(c.review_state)+"</td><td>"+badgeHtml(c.status_sprint)+"</td><td>"+badgeHtml(c.status_harvest)+"</td><td><span class=\"muted small\">S:</span> "+badgeHtml(c.verdict_sprint)+"<br><span class=\"muted small\">H:</span> "+badgeHtml(c.verdict_harvest)+"</td></tr>")});
+$("candBody").innerHTML=frag.length?frag.join(""):'<tr><td colspan="8" class="muted">No candidates match the filters.</td></tr>'}
+["candSearch","candReview","candSprint","candHarvest"].forEach(function(id){$(id).addEventListener("input",renderCandidates);$(id).addEventListener("change",renderCandidates)});
+$("candReload").addEventListener("click",loadCandidates);
+$("candBody").addEventListener("click",function(e){var tr=e.target.closest("tr[data-id]");if(tr)openCandidate(tr.getAttribute("data-id"))});
+$("candBack").addEventListener("click",function(){$("candidateDetailPane").classList.add("hidden");$("candidateListPane").classList.remove("hidden")});
+async function openCandidate(id){showError("detailError","");$("candidateListPane").classList.add("hidden");$("candidateDetailPane").classList.remove("hidden");window.scrollTo(0,0);setText("detailTitle","Loading "+id+"…");try{var d=await getJson("/api/candidates/"+encodeURIComponent(id));state.currentCandidate=d;var fm=d.frontmatter||{};var eb=fm.edge_brief||{};var st=d.status||null;
+setText("detailTitle",fm.title||d.strategy_id);setText("detailIdLine",d.strategy_id+" · "+(d.review_state||""));setText("detailPath",d.path||"");
+var badges="";badges+=badgeHtml(d.review_state);if(st){badges+=" "+badgeHtml("sprint: "+(st.status_sprint||"—"));badges+=" "+badgeHtml("harvest: "+(st.status_harvest||"—"))}if(fm.status)badges+=" "+badgeHtml(fm.status);$("detailBadges").innerHTML=badges;
+var meta=[["Strategy ID",d.strategy_id],["Family",fm.family_id],["Symbol",fm.symbol],["Timeframe",fm.timeframe],["Direction",fm.direction],["Archetype",fm.archetype],["Engine",fm.engine],["Status (file)",fm.status],["Review state",d.review_state],["Sprint status",st?st.status_sprint:null],["Harvest status",st?st.status_harvest:null],["Sprint verdict",st?st.verdict_sprint:null],["Harvest verdict",st?st.verdict_harvest:null],["Last job",st?st.last_job_id:null],["Updated (UTC)",st?st.updated_utc:null],["Path",d.path]];
+$("detailMeta").innerHTML=meta.map(function(m){return "<div><dt>"+esc(m[0])+"</dt><dd>"+esc(m[1]===null||m[1]===undefined||m[1]===""?"—":m[1])+"</dd></div>"}).join("");
+var edgeFields=[["Mechanism",eb.mechanism],["Driver class",eb.driver_class],["Expected signature",eb.expected_signature],["Fixed vs tunable",typeof eb.fixed_vs_tunable==="string"?eb.fixed_vs_tunable:(eb.fixed_vs_tunable?pretty(eb.fixed_vs_tunable):null)],["Provenance",eb.provenance||eb.source||eb.provenance_quote]];
+var eh=edgeFields.filter(function(f){return f[1]!==null&&f[1]!==undefined&&f[1]!==""}).map(function(f){return '<p class="small"><strong>'+esc(f[0])+':</strong> <span style="white-space:pre-wrap">'+esc(f[1])+"</span></p>"}).join("");if(!eh)eh='<p class="muted small">No Edge Brief fields present.</p>';eh+='<details class="mt8"><summary style="cursor:pointer" class="small muted">Edge Brief (raw JSON)</summary><pre>'+esc(pretty(eb))+"</pre></details>";$("detailEdge").innerHTML=eh;
+setText("detailSprintJson",pretty(fm.sprint||{}));setText("detailHarvestJson",pretty(fm.harvest||{}));setText("detailStatusJson",pretty(st));setText("detailFmJson",pretty(fm));setText("detailBody",d.body||"");
+}catch(e){showError("detailError","Candidate detail failed: "+e.message);setText("detailTitle","Failed to load "+id)}}
+$("detailPrepare").addEventListener("click",function(){if(state.currentCandidate)prefillSubmit({candidate_id:state.currentCandidate.strategy_id});switchTab("submit")});
 
-                async validateCandidate(strategyId) {
-                    if (confirm(`Execute complete mechanical Protocol v5.0 Funnel (Stages 0 to 5) for ${strategyId}?`)) {
-                        this.activeTab = 'pipeline';
-                        try {
-                            const res = await fetch(`/api/strategies/validate/${strategyId}`, { method: 'POST' });
-                            const data = await res.json();
-                            alert(`Validation Complete for ${strategyId}!\nVerdict: ${data.verdict || 'REJECTED'}\nReason: ${JSON.stringify(data.reason_codes || [])}`);
-                            this.fetchValidatedStrategies();
-                            this.fetchRejectedStrategies();
-                            this.fetchCandidateStrategies();
-                        } catch (e) {
-                            alert(`Validation failed: ${e.message}`);
-                        }
-                    }
-                },
+/* ---------- submit ---------- */
+function prefillSubmit(spec){if(!spec)return;if(spec.candidate_id)$("fCandidate").value=spec.candidate_id;var tr=spec.tracks;if(Array.isArray(tr)){$("fTrackSprint").checked=tr.indexOf("sprint")!==-1;$("fTrackHarvest").checked=tr.indexOf("harvest")!==-1}$("fTargetRr").value=(spec.target_rr===null||spec.target_rr===undefined)?"":spec.target_rr;$("fDirection").value=spec.direction_mode||"";$("fOrderType").value=spec.order_type||"";$("fTif").value=(spec.limit_tif_bars===null||spec.limit_tif_bars===undefined)?"":spec.limit_tif_bars;$("fSiblings").value=Array.isArray(spec.sibling_instruments)?spec.sibling_instruments.join(", "):(spec.sibling_instruments||"");if(spec.seed!==null&&spec.seed!==undefined)$("fSeed").value=spec.seed;$("fOwnerCheck").checked=false;$("fConfirmId").value="";updateGate()}
+function updateGate(){var cid=($("fCandidate").value||"").trim();var conf=($("fConfirmId").value||"").trim();var ok=$("fOwnerCheck").checked&&cid!==""&&conf===cid&&($("fTrackSprint").checked||$("fTrackHarvest").checked);$("submitBtn").disabled=!ok;setText("gateHint",ok?"Gate satisfied — ready to submit.":"Submit unlocks when the checkbox is ticked, at least one track is selected, and the confirmation matches the Candidate ID.")}
+["fCandidate","fConfirmId","fOwnerCheck","fTrackSprint","fTrackHarvest"].forEach(function(id){$(id).addEventListener("input",updateGate);$(id).addEventListener("change",updateGate)});
+$("submitForm").addEventListener("submit",async function(ev){ev.preventDefault();showError("submitMsg","");$("submitResult").innerHTML="";var cid=($("fCandidate").value||"").trim();var tracks=[];if($("fTrackSprint").checked)tracks.push("sprint");if($("fTrackHarvest").checked)tracks.push("harvest");if(!cid){showError("submitMsg","Candidate ID is required.");return}if(!tracks.length){showError("submitMsg","Select at least one track.");return}if(!$("fOwnerCheck").checked||($("fConfirmId").value||"").trim()!==cid){showError("submitMsg","Owner gate not satisfied: tick the checkbox and type the candidate_id to confirm.");return}
+var rr=$("fTargetRr").value.trim();var tif=$("fTif").value.trim();var seed=$("fSeed").value.trim();var sib=($("fSiblings").value||"").split(",").map(function(s){return s.trim()}).filter(Boolean);
+var body={candidate_id:cid,tracks:tracks,target_rr:rr===""?null:Number(rr),direction_mode:$("fDirection").value||null,order_type:$("fOrderType").value||null,limit_tif_bars:tif===""?null:parseInt(tif,10),sibling_instruments:sib,seed:seed===""?20261027:parseInt(seed,10),owner_approved:true};
+$("submitBtn").disabled=true;setText("submitBtn","Submitting…");try{var r=await postJson("/jobs/validate",body);var d=document.createElement("div");d.className="ok-box";d.textContent="Accepted (202). Job ID: "+(r.job_id||"—")+" · Status: "+(r.status||"—")+" · Candidate: "+(r.candidate_id||cid);$("submitResult").appendChild(d);var pre=document.createElement("pre");pre.textContent=pretty(r);$("submitResult").appendChild(pre);var btn=document.createElement("button");btn.className="btn primary";btn.type="button";btn.textContent="View in Runs →";btn.addEventListener("click",function(){state.loaded.jobs=false;switchTab("runs");loadJobs().then(function(){if(r.job_id)openRun(r.job_id)})});$("submitResult").appendChild(btn);state.loaded.jobs=false}catch(e){showError("submitMsg","Submit failed: "+e.message)}finally{setText("submitBtn","Submit validation job");updateGate()}});
 
-                async fetchStatus() {
-                    try {
-                        const res = await fetch('/api/status');
-                        this.status = await res.json();
-                    } catch (e) {
-                        console.error('Failed to fetch status', e);
-                    }
-                },
+/* ---------- runs ---------- */
+async function loadJobs(){showError("jobsError","");$("jobsBody").innerHTML='<tr><td colspan="6" class="muted">Loading…</td></tr>';try{var lim=$("jobsLimit").value;var d=await getJson("/jobs?limit="+encodeURIComponent(lim));state.jobs=d.jobs||[];state.loaded.jobs=true;setText("jobsCount",state.jobs.length+" jobs");$("jobsBody").innerHTML=state.jobs.map(function(j){var sp=j.spec||{};var tr=Array.isArray(sp.tracks)?sp.tracks.join(", "):(sp.tracks||"—");return '<tr class="clickable" data-job="'+esc(j.id)+'"><td class="mono">'+esc(j.id)+"</td><td>"+esc(j.created_utc||"—")+'</td><td class="mono">'+esc(j.candidate_id||"—")+"</td><td>"+badgeHtml(j.status)+"</td><td>"+esc(tr)+'</td><td class="small">'+esc(j.error||"")+"</td></tr>"}).join("")||'<tr><td colspan="6" class="muted">No jobs yet.</td></tr>'}catch(e){showError("jobsError","Jobs failed: "+e.message);$("jobsBody").innerHTML='<tr><td colspan="6" class="muted">Failed to load.</td></tr>'}}
+$("jobsReload").addEventListener("click",loadJobs);$("jobsLimit").addEventListener("change",loadJobs);
+$("jobsBody").addEventListener("click",function(e){var tr=e.target.closest("tr[data-job]");if(tr)openRun(tr.getAttribute("data-job"))});
+$("runClose").addEventListener("click",function(){$("runDetail").classList.add("hidden")});
+async function openRun(jobId){state.currentJobId=jobId;showError("runError","");$("runDetail").classList.remove("hidden");setText("runDetailTitle","Run "+jobId);setText("runJobJson","Loading…");setText("runSummaryJson","—");$("runTracks").innerHTML="";document.querySelectorAll("#jobsBody tr").forEach(function(r){r.classList.toggle("selected",r.getAttribute("data-job")===String(jobId))});
+try{var job=await getJson("/jobs/"+encodeURIComponent(jobId));setText("runJobJson",pretty(job))}catch(e){showError("runError","Job fetch failed: "+e.message)}
+try{var a=await getJson("/api/runs/"+encodeURIComponent(jobId)+"/artifacts");setText("runSummaryJson",pretty(a.summary===undefined?null:a.summary));renderRunTracks(jobId,a)}catch(e){showError("runError","Artifacts failed: "+e.message)}}
+function renderRunTracks(jobId,a){var arts=a.artifacts||{};var html="";["sprint","harvest"].forEach(function(track){var t=arts[track]||{};var sc=t.scorecard||{};var ds=t.dossier||{};var rs=t.result||{};html+='<div class="card mb12"><div class="row"><h3 style="margin:0">'+esc(track)+'</h3><span class="badge '+(ds.exists?"green":"red")+'">dossier '+(ds.exists?"exists":"missing")+'</span><span class="badge '+(sc.exists?"green":"red")+'">scorecard '+(sc.exists?"exists":"missing")+'</span><span class="badge '+(rs.exists?"green":"red")+'">result '+(rs.exists?"exists":"missing")+'</span><div class="spacer"></div><button class="btn small" type="button" data-dossier="'+esc(track)+'">View dossier</button></div><p class="muted small mono mt8">dossier: '+esc(ds.path||"—")+"<br>scorecard: "+esc(sc.path||"—")+"<br>result: "+esc(rs.path||"—")+'</p><h3 class="mt12">Scorecard</h3><pre>'+esc(sc.content!==undefined&&sc.content!==null?(typeof sc.content==="string"?sc.content:pretty(sc.content)):"(no scorecard content)")+'</pre><div data-dossier-slot="'+esc(track)+'"></div></div>'});
+$("runTracks").innerHTML=html||'<p class="muted small">No artifacts.</p>';
+$("runTracks").querySelectorAll("[data-dossier]").forEach(function(btn){btn.addEventListener("click",async function(){var track=btn.getAttribute("data-dossier");var slot=$("runTracks").querySelector('[data-dossier-slot="'+track+'"]');slot.innerHTML='<p class="muted small">Loading dossier…</p>';try{var d=await getJson("/api/runs/"+encodeURIComponent(jobId)+"/dossier?track="+encodeURIComponent(track));var pre=document.createElement("pre");pre.textContent=d.exists?(d.content||"(empty)"):"(dossier does not exist: "+(d.path||"")+"";slot.innerHTML="";var h=document.createElement("h3");h.textContent="Dossier — "+track;slot.appendChild(h);slot.appendChild(pre)}catch(e){slot.innerHTML="";var eb=document.createElement("div");eb.className="error-box";eb.textContent="Dossier failed: "+e.message;slot.appendChild(eb)}})})}
 
-                async fetchValidatedStrategies() {
-                    try {
-                        const res = await fetch('/api/strategies/validated');
-                        this.validatedStrategies = await res.json();
-                    } catch (e) {
-                        console.error('Failed to fetch validated strategies', e);
-                    }
-                },
+/* ---------- KB ---------- */
+function kbItems(data){if(Array.isArray(data))return data;if(data&&Array.isArray(data.results))return data.results;if(data&&Array.isArray(data.items))return data.items;if(data&&Array.isArray(data.matches))return data.matches;if(data&&Array.isArray(data.hits))return data.hits;return null}
+async function kbSearch(){showError("kbError","");var q=$("kbQ").value.trim();var ty=$("kbType").value;var lim=$("kbLimit").value;$("kbResults").innerHTML='<p class="muted small">Searching…</p>';try{var d=await getJson("/api/kb/search?q="+encodeURIComponent(q)+"&limit="+encodeURIComponent(lim)+"&type="+encodeURIComponent(ty));setText("kbRaw",pretty(d));var items=kbItems(d);if(!items){$("kbResults").innerHTML='<p class="muted small">No list found in response — see raw JSON below.</p>';return}if(!items.length){$("kbResults").innerHTML='<p class="muted small">No results.</p>';return}
+$("kbResults").innerHTML="";items.forEach(function(it){var title=it.title||it.name||it.path||it.id||"(untitled)";var path=it.path||it.file||it.filepath||"";var snip=it.snippet||it.excerpt||it.text||it.content||it.summary||"";var div=document.createElement("div");div.className="kb-item";var h=document.createElement("h4");h.textContent=String(title);div.appendChild(h);if(path){var p=document.createElement("p");p.className="muted small mono";p.textContent=String(path);div.appendChild(p)}if(snip){var s=document.createElement("p");s.className="snippet";s.textContent=String(snip);div.appendChild(s)}if(it.score!==undefined){var sc=document.createElement("span");sc.className="badge blue";sc.textContent="score "+it.score;div.appendChild(sc)}if(path){div.title="Click to open entry";div.addEventListener("click",function(){kbOpenEntry(path)})}else{div.style.cursor="default"}$("kbResults").appendChild(div)})}catch(e){showError("kbError","KB search failed: "+e.message);$("kbResults").innerHTML=""}}
+async function kbOpenEntry(path){setText("kbEntryPath",path);setText("kbEntryContent","Loading…");try{var d=await getJson("/api/kb/entry?path="+encodeURIComponent(path));setText("kbEntryPath",d.path||path);setText("kbEntryContent",d.content||"")}catch(e){setText("kbEntryContent","Failed: "+e.message)}}
+$("kbSearchBtn").addEventListener("click",kbSearch);$("kbQ").addEventListener("keydown",function(e){if(e.key==="Enter")kbSearch()});
+$("capBtn").addEventListener("click",async function(){var tags=($("capTags").value||"").split(",").map(function(s){return s.trim()}).filter(Boolean);var body={};var t=$("capText").value;if(t)body.text=t;if($("capTitle").value)body.title=$("capTitle").value;if($("capSourceType").value)body.source_type=$("capSourceType").value;if($("capSourceId").value)body.source_id=$("capSourceId").value;if($("capUrl").value)body.url=$("capUrl").value;if($("capAuthor").value)body.author=$("capAuthor").value;if(tags.length)body.tags=tags;$("capResult").innerHTML="";try{var r=await postJson("/api/kb/capture",body);var d=document.createElement("div");d.className=r.ok?"ok-box":"error-box";d.textContent="ok: "+r.ok+" · returncode: "+r.returncode;$("capResult").appendChild(d);var pre=document.createElement("pre");pre.textContent=pretty(r);$("capResult").appendChild(pre)}catch(e){var eb=document.createElement("div");eb.className="error-box";eb.textContent="Capture failed: "+e.message;$("capResult").appendChild(eb)}});
 
-                async fetchRejectedStrategies() {
-                    try {
-                        const res = await fetch('/api/strategies/rejected');
-                        this.rejectedStrategies = await res.json();
-                    } catch (e) {
-                        console.error('Failed to fetch rejected strategies', e);
-                    }
-                },
+/* ---------- ledger ---------- */
+async function loadLedger(){showError("ledgerError","");try{var s=await getJson("/api/ledger/summary");setText("ledgerDbLine","Ledger DB: "+(s.ledger_db||"—"));var tables=s.tables||{};$("ledgerCounts").innerHTML=Object.keys(tables).sort().map(function(k){return '<div class="card"><h3>'+esc(k)+'</h3><div class="stat-num">'+esc(tables[k]===null?"null":tables[k])+"</div></div>"}).join("")||'<p class="muted small">No tables.</p>';
+var rv=s.recent_verdicts||[];if(rv.length){var cols=Object.keys(rv[0]);$("verdictHead").innerHTML="<tr>"+cols.map(function(c){return "<th>"+esc(c)+"</th>"}).join("")+"</tr>";$("verdictBody").innerHTML=rv.map(function(r){return "<tr>"+cols.map(function(c){var v=r[c];return "<td>"+esc(v===null||v===undefined?"—":(typeof v==="object"?pretty(v):v))+"</td>"}).join("")+"</tr>"}).join("")}else{$("verdictHead").innerHTML="<tr><th>—</th></tr>";$("verdictBody").innerHTML='<tr><td class="muted">No recent verdicts.</td></tr>'}
+}catch(e){showError("ledgerError","Ledger summary failed: "+e.message)}
+try{var st=await getJson("/api/ledger/status");var rows=st.strategy_status||[];$("statusBody").innerHTML=rows.map(function(r){return '<tr><td class="mono">'+esc(r.strategy_id)+"</td><td>"+badgeHtml(r.status_sprint)+"</td><td>"+badgeHtml(r.status_harvest)+"</td><td>"+badgeHtml(r.verdict_sprint)+"</td><td>"+badgeHtml(r.verdict_harvest)+'</td><td class="mono small">'+esc(r.last_job_id||"—")+"</td><td>"+esc(r.updated_utc||"—")+"</td></tr>"}).join("")||'<tr><td colspan="7" class="muted">No strategy status rows.</td></tr>';state.loaded.ledger=true}catch(e){showError("ledgerError","Ledger status failed: "+e.message)}}
+$("ledgerReload").addEventListener("click",loadLedger);
 
-                async viewDossier(strategyId) {
-                    try {
-                        const res = await fetch(`/api/strategies/report/${strategyId}`);
-                        this.activeDossierData = await res.json();
-                        this.activeDossierId = strategyId;
-                        this.dossierModal = true;
-                    } catch (e) {
-                        alert(`Failed to load dossier: ${e.message}`);
-                    }
-                },
+/* ---------- chat ---------- */
+async function loadChat(){showError("chatError","");try{var d=await getJson("/api/chat/backends");state.chatBackends=d;state.loaded.chat=true;var bs=d.backends||{};var sel=$("chatBackend");sel.innerHTML=Object.keys(bs).map(function(k){var b=bs[k]||{};return '<option value="'+esc(k)+'">'+esc(k)+(b.configured?" (configured)":" (not configured)")+(b.model?" — "+esc(b.model):"")+"</option>"}).join("");if(d.default&&bs[d.default])sel.value=d.default;updateChatHint()}catch(e){showError("chatError","Chat backends failed: "+e.message)}loadChatUsage()}
+function updateChatHint(){var d=state.chatBackends;if(!d)return;var k=$("chatBackend").value;var b=(d.backends||{})[k]||{};setText("chatBackendHint",b.configured?("Configured · model: "+(b.model||"default")):"Not configured — sending will return backend_not_configured. Add the API key on the VM (Phase 3).");setText("chatMeta","Default backend: "+(d.default||"—"))}
+$("chatBackend").addEventListener("change",updateChatHint);
+async function loadChatUsage(){try{var d=await getJson("/api/chat/usage?limit=20");var rows=d.usage||[];$("chatUsageBody").innerHTML=rows.map(function(r){return "<tr><td>"+esc(r.created_utc||"—")+"</td><td>"+esc(r.backend||"—")+'</td><td class="small">'+esc(r.model||"—")+"</td><td>"+esc(r.prompt_tokens===null||r.prompt_tokens===undefined?"—":r.prompt_tokens)+"</td><td>"+esc(r.completion_tokens===null||r.completion_tokens===undefined?"—":r.completion_tokens)+"</td><td>"+badgeHtml(r.status)+"</td></tr>"}).join("")||'<tr><td colspan="6" class="muted">No usage yet.</td></tr>'}catch(e){$("chatUsageBody").innerHTML='<tr><td colspan="6" class="muted">Usage unavailable: '+esc(e.message)+"</td></tr>"}}
+$("chatSend").addEventListener("click",async function(){showError("chatError","");var backend=$("chatBackend").value;var model=$("chatModel").value.trim();var message=$("chatMessage").value;if(!message.trim()){showError("chatError","Message is empty.");return}$("chatSend").disabled=true;setText("chatSend","Sending…");try{var r=await postJson("/api/chat",{backend:backend,model:model||null,message:message});$("chatReplyWrap").classList.remove("hidden");if(r.status==="backend_not_configured"){setText("chatReply","Backend not configured: "+(r.backend||backend)+(r.detail?" — "+r.detail:"")+". Add the API key on the VM, then retry.");$("chatSpecCard").classList.add("hidden");state.lastProposedSpec=null}else if(r.status==="error"){setText("chatReply","Error: "+(r.detail||r.reply||"unknown"));$("chatSpecCard").classList.add("hidden");state.lastProposedSpec=null}else{setText("chatReply",r.reply||"(empty reply)");if(r.proposed_jobspec){state.lastProposedSpec=r.proposed_jobspec;setText("chatSpecJson",pretty(r.proposed_jobspec));$("chatSpecCard").classList.remove("hidden")}else{$("chatSpecCard").classList.add("hidden");state.lastProposedSpec=null}}var u=r.usage||{};setText("chatUsageLine","backend: "+(r.backend||backend)+" · model: "+(r.model||model||"—")+" · status: "+(r.status||"—")+" · tokens: "+(u.prompt_tokens||0)+" in / "+(u.completion_tokens||0)+" out");loadChatUsage()}catch(e){showError("chatError","Chat failed: "+e.message)}finally{$("chatSend").disabled=false;setText("chatSend","Send")}});
+$("chatLoadSpec").addEventListener("click",function(){if(state.lastProposedSpec){prefillSubmit(state.lastProposedSpec);switchTab("submit")}});
 
-                loadPreset(type) {
-                    if (type === 'afzal_wavy') {
-                        this.pipeInputType = 'ea';
-                        this.pipeAsset = 'NAS100';
-                        this.pipeTimeframe = 'H1';
-                        this.pipeContent = 'C:\\Users\\Hamza\\AppData\\Roaming\\MetaQuotes\\Terminal\\D0E8209F77C8CF37AD8BF550E51FF075\\MQL5\\Experts\\Single Edge EAs\\EA_NAS100_H1_AFZAL_WAVY_BASE.mq5';
-                    } else if (type === 'gold_asian') {
-                        this.pipeInputType = 'idea';
-                        this.pipeAsset = 'XAUUSD';
-                        this.pipeTimeframe = 'M15';
-                        this.pipeContent = 'Fade Asian Range sweep on Gold during London Open. Daily 200 EMA macro filter. Target 1.5R or 16 bars exit.';
-                    } else if (type === 'nas100_orb') {
-                        this.pipeInputType = 'idea';
-                        this.pipeAsset = 'NAS100';
-                        this.pipeTimeframe = 'M15';
-                        this.pipeContent = 'Opening Range Breakout at NY Cash open 09:30 EST. H1 ADX > 20 filter. Stop at opposite side of range, target 2R.';
-                    } else if (type === 'eurusd_meanrev') {
-                        this.pipeInputType = 'idea';
-                        this.pipeAsset = 'EURUSD';
-                        this.pipeTimeframe = 'H1';
-                        this.pipeContent = 'Mean reversion to 20 VWAP after 2.5 sigma Bollinger Band exhaustion in low-volatility Asian/European session.';
-                    }
-                },
-
-                async triggerPipelineRun() {
-                    if (!this.pipeContent) return;
-                    this.pipelineRunning = true;
-                    this.pipelineResult = {
-                        strategy_id: 'Processing...',
-                        overall_status: 'RUNNING',
-                        phases: {
-                            phase1_intake: { status: 'RUNNING' },
-                            phase2_baseline: { status: 'PENDING' },
-                            phase3_wfo: { status: 'PENDING' },
-                            phase3_5_overfit: { status: 'PENDING' },
-                            phase4_correlated: { status: 'PENDING' }
-                        }
-                    };
-
-                    try {
-                        const res = await fetch('/api/pipeline/run', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                                input_type: this.pipeInputType,
-                                content: this.pipeContent,
-                                target_asset: this.pipeAsset,
-                                timeframe: this.pipeTimeframe
-                            })
-                        });
-                        this.pipelineResult = await res.json();
-                        this.fetchStatus();
-                        this.fetchValidatedStrategies();
-                        this.fetchRejectedStrategies();
-                    } catch (e) {
-                        alert(`Pipeline execution error: ${e.message}`);
-                        this.pipelineResult.overall_status = 'FAILED';
-                    } finally {
-                        this.pipelineRunning = false;
-                    }
-                },
-
-                inspectPhase(phaseKey, title) {
-                    const phase = this.pipelineResult?.phases?.[phaseKey];
-                    this.modalTitle = title;
-                    this.modalInput = phase?.input || { note: "No input recorded for this phase." };
-                    this.modalOutput = phase?.output || { note: "No output recorded for this phase." };
-                    this.selectedPhaseModal = true;
-                },
-
-                getPhaseCardClass(status) {
-                    if (status === 'PASSED') return 'border-emerald-300 bg-emerald-50/50';
-                    if (status === 'FAILED') return 'border-rose-300 bg-rose-50/50';
-                    if (status === 'RUNNING') return 'border-blue-400 bg-blue-50/50 ring-1 ring-blue-200';
-                    return 'border-slate-200 bg-white';
-                },
-
-                getPhaseBadgeClass(status) {
-                    if (status === 'PASSED') return 'bg-emerald-50 text-emerald-800 border-emerald-300';
-                    if (status === 'FAILED') return 'bg-rose-50 text-rose-800 border-rose-300';
-                    if (status === 'RUNNING') return 'bg-blue-50 text-blue-800 border-blue-300 animate-pulse';
-                    return 'bg-slate-100 text-slate-600 border-slate-200';
-                },
-
-                async sendChat() {
-                    const text = this.chatInput.trim();
-                    if (!text || this.agentTyping) return;
-                    this.chatHistory.push({ role: 'user', content: text, time: new Date().toLocaleTimeString() });
-                    this.chatInput = '';
-                    this.agentTyping = true;
-                    this.scrollChatToBottom();
-
-                    try {
-                        const res = await fetch('/api/chat', {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ message: text, user_name: 'Lead Researcher' })
-                        });
-                        const data = await res.json();
-                        
-                        // Autonomous UI action execution
-                        if (data.action) {
-                            this.handleAgentAction(data.action);
-                        }
-
-                        this.chatHistory.push({ 
-                            role: 'agent', 
-                            content: data.reply, 
-                            action: data.action,
-                            trace: data.trace,
-                            time: new Date().toLocaleTimeString() 
-                        });
-                    } catch (e) {
-                        this.chatHistory.push({ role: 'agent', content: `Error: ${e.message}`, time: new Date().toLocaleTimeString() });
-                    } finally {
-                        this.agentTyping = false;
-                        this.scrollChatToBottom();
-                    }
-                },
-
-                handleAgentAction(action) {
-                    if (!action || !action.type) return;
-                    console.log('Executing autonomous agent action:', action);
-                    
-                    if (action.type === 'switch_tab') {
-                        if (['pipeline', 'graph', 'vault'].includes(action.tab)) {
-                            this.activeTab = action.tab;
-                        }
-                    } else if (action.type === 'run_preset') {
-                        this.activeTab = 'pipeline';
-                        this.loadPreset(action.preset);
-                        this.$nextTick(() => {
-                            this.triggerPipelineRun();
-                        });
-                    } else if (action.type === 'run_pipeline') {
-                        this.activeTab = 'pipeline';
-                        this.$nextTick(() => {
-                            this.triggerPipelineRun();
-                        });
-                    } else if (action.type === 'inspect_phase') {
-                        this.activeTab = 'pipeline';
-                        this.inspectPhase(action.phase, action.title || 'Phase Inspection');
-                    } else if (action.type === 'view_dossier') {
-                        this.activeTab = 'vault';
-                        this.viewDossier(action.strategy_id);
-                    }
-                },
-
-                sendPrompt(text) {
-                    this.chatInput = text;
-                    this.sendChat();
-                },
-
-                renderMarkdown(content) {
-                    return marked.parse(content || '');
-                },
-
-                scrollChatToBottom() {
-                    this.$nextTick(() => {
-                        const pane = document.getElementById('chatMessagePane');
-                        if (pane) pane.scrollTop = pane.scrollHeight;
-                    });
-                },
-
-                reloadGraph() {
-                    const frame = document.getElementById('graphFrame');
-                    if (frame) frame.src = '/api/graph?' + new Date().getTime();
-                },
-
-                connectWebSocket() {
-                    const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-                    const ws = new WebSocket(`${wsProtocol}//${window.location.host}/ws/logs`);
-                    ws.onopen = () => { this.wsConnected = true; };
-                    ws.onclose = () => {
-                        this.wsConnected = false;
-                        setTimeout(() => this.connectWebSocket(), 5000);
-                    };
-                    ws.onmessage = (event) => {
-                        const msg = event.data;
-                        if (!msg || msg.includes('[HEARTBEAT]')) return;
-                        this.logs.push(`[${new Date().toLocaleTimeString()}] ${msg}`);
-                        if (this.logs.length > 100) this.logs.shift();
-                        this.$nextTick(() => {
-                            const box = document.getElementById('terminalLogBox');
-                            if (box) box.scrollTop = box.scrollHeight;
-                        });
-                    };
-                }
-            }
-        }
-    </script>
+/* ---------- refresh + init ---------- */
+function refreshAll(){loadHealth();var active=document.querySelector(".tab-btn.active");var tab=active?active.getAttribute("data-tab"):"overview";if(tab==="overview")loadOverview();if(tab==="candidates")loadCandidates();if(tab==="runs")loadJobs();if(tab==="ledger")loadLedger();if(tab==="chat")loadChat();if(tab==="overview")return;loadOverview()}
+$("refreshBtn").addEventListener("click",refreshAll);
+loadHealth();loadOverview();updateGate();
+</script>
 </body>
 </html>

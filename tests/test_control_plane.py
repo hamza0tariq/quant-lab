@@ -183,9 +183,14 @@ def test_jobspec_validation_rejects_bad_tif(client):
     assert resp.status_code == 422
     # Unknown candidate -> 404.
     resp = client.post("/jobs/validate", headers=auth(), json={
-        "candidate_id": "NOPE",
+        "candidate_id": "NOPE", "owner_approved": True,
     })
     assert resp.status_code == 404
+    # Owner gate (§42): no owner_approved -> 422, no job created.
+    resp = client.post("/jobs/validate", headers=auth(), json={
+        "candidate_id": "FAKE_STRAT_001",
+    })
+    assert resp.status_code == 422
 
 
 def test_submit_flow_updates_per_track_status(client, monkeypatch):
@@ -193,7 +198,7 @@ def test_submit_flow_updates_per_track_status(client, monkeypatch):
     monkeypatch.setattr(core, "run_dual_track_subprocess", fake_runner)
 
     resp = client.post("/jobs/validate", headers=auth(), json={
-        "candidate_id": "FAKE_STRAT_001",
+        "candidate_id": "FAKE_STRAT_001", "owner_approved": True,
     })
     assert resp.status_code == 202
     job_id = resp.json()["job_id"]
@@ -290,12 +295,50 @@ def test_chat_backend_not_configured_logs_usage(client):
     assert usage[0]["status"] == "backend_not_configured"
 
 
-def test_chat_router_skeleton_when_key_present(client, monkeypatch):
+def test_chat_live_call_mocked_transport(client, monkeypatch):
+    """Phase 3: key present -> live call via mocked transport; the reply's
+    JobSpec proposal is extracted + validated, never executed."""
+    from control_plane import chat_router, core
+    monkeypatch.setenv("GROQ_API_KEY", "test-key-not-real")
+
+    def fake_post(url, payload, headers, timeout=60):
+        assert "groq.com" in url
+        assert headers["Authorization"] == "Bearer test-key-not-real"
+        assert payload["messages"][0]["role"] == "system"
+        assert "Mateo" in payload["messages"][0]["content"]
+        return {
+            "choices": [{"message": {"content": (
+                "Proposed spec:\n```json\n"
+                '{"candidate_id": "FAKE_STRAT_001", "tracks": ["sprint"], '
+                '"order_type": "limit", "limit_tif_bars": 2}\n```'
+            )}}],
+            "usage": {"prompt_tokens": 11, "completion_tokens": 7},
+        }
+
+    monkeypatch.setattr(chat_router, "_post_json", fake_post)
+    resp = client.post("/api/chat", headers=auth(), json={
+        "backend": "groq", "message": "propose a sprint validation",
+    })
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "ok"
+    assert body["proposed_jobspec"]["candidate_id"] == "FAKE_STRAT_001"
+    assert body["usage"] == {"prompt_tokens": 11, "completion_tokens": 7}
+    # Proposal only: no job was created.
+    assert core.list_jobs() == []
+    usage = core.list_chat_usage()
+    assert usage[0]["status"] == "ok"
+    assert usage[0]["prompt_tokens"] == 11
+    # Key value never lands in usage notes.
+    assert "test-key-not-real" not in (usage[0]["note"] or "")
+
+
+def test_chat_empty_message_when_key_present(client, monkeypatch):
     monkeypatch.setenv("GROQ_API_KEY", "test-key-not-real")
     resp = client.post("/api/chat", headers=auth(), json={"backend": "groq"})
     assert resp.status_code == 200
     body = resp.json()
-    assert body["status"] == "router_skeleton"
+    assert body["status"] == "empty_message"
     assert body["proposed_jobspec"] is None
 
 

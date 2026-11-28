@@ -70,7 +70,11 @@ TOOLS = [
     },
     {
         "name": "submit_validation",
-        "description": "Submit a dual-track validation job (structured JobSpec).",
+        "description": (
+            "Submit a dual-track validation job (structured JobSpec). "
+            "Owner-gated (plan §42): owner_approved=true is required and "
+            "must reflect an explicit owner instruction for this candidate."
+        ),
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -82,8 +86,9 @@ TOOLS = [
                 "limit_tif_bars": {"type": "integer"},
                 "sibling_instruments": {"type": "array", "items": {"type": "string"}},
                 "seed": {"type": "integer", "default": 20261027},
+                "owner_approved": {"type": "boolean"},
             },
-            "required": ["candidate_id"],
+            "required": ["candidate_id", "owner_approved"],
         },
     },
     {
