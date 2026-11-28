@@ -1,8 +1,11 @@
 protocol_version: "5.0"
+# NOTE (Phase 1): skills/_shared/quant_constants.yaml is canonical and wins on
+# conflict (hard law). Values below synced to constants 2026-11-28: DSR 0.95,
+# plateau 0.85, fold 0.67, neighbour range 0.20, vault E1 CONSUMED.
 data:
   lab: {start: "2022-01-01", end: "2025-12-31"}
   vault_epochs:
-    - {id: E1, start: "2026-01-01", end: "2026-10-31", test_budget: 20, status: sealed}
+    - {id: E1, start: "2026-01-01", end: "2026-10-31", test_budget: 20, status: CONSUMED}
     - {id: E2, start: "2026-11-01", end: null, test_budget: 20, status: accruing}
 stage0:
   truncation_points: 20
@@ -20,19 +23,19 @@ stage23:
   warmup_bars_min: 6
   max_variants_per_family: 3
 stage4:
-  neighbour_range_pct: 0.30
+  neighbour_range_pct: 0.20
   npf_min: 0.80
-  median_ratio_min: 0.70
+  median_ratio_min: 0.85
   permutation_runs: 1000
   permutation_p_max: 0.05
   mc_paths: 5000
-  dsr_min: 0.90
+  dsr_min: 0.95
 cv:
   t1_min_trades_per_year: 120
   t2_min_trades_per_year: 60
   oos_pf_min: 1.15
   wfe_min: 0.50
-  fold_consistency: {t1: 0.70, t2: 0.70, t3: 0.70}
+  fold_consistency: {t1: 0.67, t2: 0.67, t3: 0.67}
   oos_trades_eff_min: {t1: 150, t2: 60, t3: 100}
   t3: {groups: 10, test_groups: 2, pbo_max: 0.30, sharpe_min: 0.7, t_min: 2.0}
 vault:

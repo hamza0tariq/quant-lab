@@ -180,5 +180,7 @@ def run_synthesis(kb_root: Path):
     print(f"[{kb_root.parent.name}] Synthesis complete.")
 
 if __name__ == "__main__":
-    run_synthesis(Path(r"C:\Users\Hamza\Desktop\Quant Lab\knowledgebase"))
-    run_synthesis(Path(r"C:\Users\Hamza\Desktop\Quant Lab Upgraded\knowledgebase"))
+    # Repo-relative (F-3): $QUANT_LAB_ROOT or the repo root (parent of tools/).
+    _lab_root = Path(os.environ.get("QUANT_LAB_ROOT")
+                     or Path(__file__).resolve().parent.parent)
+    run_synthesis(_lab_root / "knowledgebase")

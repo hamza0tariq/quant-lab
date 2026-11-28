@@ -12,9 +12,15 @@ import math
 import numpy as np
 import pandas as pd
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Dict, List, Any
 
-TRADES_JSON = r"C:\Users\Hamza\Desktop\Prop Farm\system\data\vault_2026_trades.json"
+# Repo-relative paths (F-3): $QUANT_LAB_ROOT or the repo root (parent of tools/).
+_LAB_ROOT = Path(os.environ.get("QUANT_LAB_ROOT")
+                 or Path(__file__).resolve().parent.parent)
+# Vault trade log lives outside Git (Drive/data home); override with $MATEO_TRADES_JSON.
+TRADES_JSON = os.environ.get("MATEO_TRADES_JSON") or str(
+    _LAB_ROOT / "data" / "vault_2026_trades.json")
 
 SPRINT_EDGES = [
     "EDGE_NAS100_M5_MATIO_DRIFT_VWAP",
@@ -317,7 +323,7 @@ def main():
 2. **Fleet Survival:** The Waterfall OMS successfully prevents trailing breach, holding Risk of Ruin at **{sprint_mc['ruin_rate_pct']}%** across 10,000 paths.
 3. **Cumulative Certainty ($P_{sprint_mc['recommended_accounts_count']} >= 90%$):** Deploying a **{sprint_mc['recommended_accounts_count']}-account Waterfall fleet** drives pass probability to **{sprint_mc['account_ladder'][sprint_mc['recommended_accounts_count']-1]['pass_probability_pct']}%** while collapsing break risk to **{sprint_mc['account_ladder'][sprint_mc['recommended_accounts_count']-1]['break_risk_pct']}%**.
 """
-    report_path = r"C:\Users\Hamza\Desktop\Quant Lab Upgraded\reports\MATEO_CLUSTERS_OPTIMIZATION_REPORT.md"
+    report_path = str(_LAB_ROOT / "reports" / "MATEO_CLUSTERS_OPTIMIZATION_REPORT.md")
     os.makedirs(os.path.dirname(report_path), exist_ok=True)
     with open(report_path, "w", encoding="utf-8") as f:
         f.write(report_md)

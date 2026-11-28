@@ -202,4 +202,4 @@ Every validation run MUST display its output using the exact markdown structure 
    * `strategies/rejected/` for `REJECTED` or `INVALID`
    * `strategies/retired/` for `RETIRED` or `UNDERPOWERED`
 3. **Zero Duplicates:** A candidate file must NEVER exist simultaneously in `candidate/` and an outcome directory.
-4. **Temporary Files:** ALL temporary scripts and debug runners must be written to `C:\Users\Hamza\Desktop\Quant Lab\temp\`.
+4. **Temporary Files:** ALL temporary scripts and debug runners must be written to `<QUANT_LAB_ROOT>\temp\`.

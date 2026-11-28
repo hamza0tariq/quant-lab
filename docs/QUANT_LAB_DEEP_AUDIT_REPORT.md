@@ -1,7 +1,7 @@
 # QUANT LAB UPGRADED: DEEP SYSTEM & ARCHITECTURAL AUDIT REPORT
 > **Governance:** Protocol v5.0 (`STRATEGY_VALIDATION_TO_QUALIFICATION_PROCESS.md`) & Mateo Conti (@MatFinOg, CIO SQR Capital) Quantitative Framework  
 > **Date:** November 22, 2026  
-> **Audited Path:** `C:\Users\Hamza\Desktop\Quant Lab Upgraded`  
+> **Audited Path:** `<QUANT_LAB_ROOT>`  
 > **Lead Auditor:** Quant Lab Validation Operator (Automated Autonomous Governance)
 
 ---
@@ -120,7 +120,7 @@ Per Protocol v5.0 Directive 6, strategies are strictly partitioned without dupli
 
 ### 4.1 PyTest Core Validation Suite
 ```powershell
-python -m pytest "C:\Users\Hamza\Desktop\Quant Lab Upgraded\tests" -v
+python -m pytest "<QUANT_LAB_ROOT>\tests" -v
 ```
 * **Result:** **16 passed in 12.93s (100% PASS)**
   - `test_descriptor_schema_and_hashing`: PASSED
@@ -142,7 +142,7 @@ python -m pytest "C:\Users\Hamza\Desktop\Quant Lab Upgraded\tests" -v
 
 ### 4.2 Full Integration Test Suite (`run_all_tests.py`)
 ```powershell
-python "C:\Users\Hamza\Desktop\Quant Lab Upgraded\tests\run_all_tests.py"
+python "<QUANT_LAB_ROOT>\tests\run_all_tests.py"
 ```
 * **Result:** **20 passed in 4.16s (100% PASS)**
   - `Test01CommonSubsystem`: 6/6 PASSED
@@ -157,7 +157,7 @@ python "C:\Users\Hamza\Desktop\Quant Lab Upgraded\tests\run_all_tests.py"
 
 ## 5. CONCLUSION & READINESS STATEMENT
 
-The upgraded **Quant Lab** (`C:\Users\Hamza\Desktop\Quant Lab Upgraded`) is mathematically verified, fully compliant with **Protocol v5.0**, free of legacy crypto debris, and operating with institutional rigor.
+The upgraded **Quant Lab** (`<QUANT_LAB_ROOT>`) is mathematically verified, fully compliant with **Protocol v5.0**, free of legacy crypto debris, and operating with institutional rigor.
 
 1. Single-strategy edge validation is mechanically enforced from raw 0-indicator baselines to sealed 2026 single-shot vault evaluations.
 2. The portfolio optimizer rigorously enforces Mateo Conti's $\rho < 0.25$ correlation ceiling and calculates dynamic binomial multi-account ladders ($k^*=3..4$ for NAS100 Sprint, $k^*=2$ for XAUUSD Harvest).

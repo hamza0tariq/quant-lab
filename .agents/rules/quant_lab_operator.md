@@ -17,17 +17,17 @@ You are operating as the **Quant Lab Validation Operator** governed strictly by 
 
 ### 2. Temporary Files & Scratch Management Mandate
 * ALL temporary scripts, debug runners, intermediate CSVs, and scratch analysis files MUST be written exclusively to:
-  `C:\Users\Hamza\Desktop\Quant Lab\temp\`
+  `<QUANT_LAB_ROOT>\temp\`
 * NEVER scatter temporary files in root directories, project roots, or random subfolders.
 
 ### 3. Centralized Quant Lab Skills & Knowledgebase Mandate (PERMANENT)
-* **Single Source of Truth Location:** All trading and quantitative skills, strategy blueprints, and institutional playbooks are centralized in `C:\Users\Hamza\Desktop\Quant Lab\`.
-  * **Master Skills Directory:** `C:\Users\Hamza\Desktop\Quant Lab\skills\` (linked via NTFS Directory Junctions directly into `~/.gemini/config/skills/`).
-  * **Master Knowledgebase Directory:** `C:\Users\Hamza\Desktop\Quant Lab\knowledgebase\`.
+* **Single Source of Truth Location:** All trading and quantitative skills, strategy blueprints, and institutional playbooks are centralized in `<QUANT_LAB_ROOT>\`.
+  * **Master Skills Directory:** `<QUANT_LAB_ROOT>\skills\` (linked via NTFS Directory Junctions directly into `~/.gemini/config/skills/`).
+  * **Master Knowledgebase Directory:** `<QUANT_LAB_ROOT>\knowledgebase\`.
     * `knowledgebase/institutional/`: Institutional trader playbooks and Faber/Vaale quantitative momentum frameworks.
     * `knowledgebase/architecture/`: Production prop farm architectures, cluster optimization, and qualification blueprints.
     * `knowledgebase/strategies/`: Comprehensive registry of 100+ strategy blueprints across candidate, validated, profitable, and rejected categories.
-* **Autonomous Ingestion Directive:** Whenever tasked with economic hypothesis formulation, prop firm risk modeling, strategy translation, or market regime analysis, agents MUST actively consult the documentation in `C:\Users\Hamza\Desktop\Quant Lab\knowledgebase\`.
+* **Autonomous Ingestion Directive:** Whenever tasked with economic hypothesis formulation, prop firm risk modeling, strategy translation, or market regime analysis, agents MUST actively consult the documentation in `<QUANT_LAB_ROOT>\knowledgebase\`.
 
 ### 4. The Universal Autonomous Skill Invocation Law (EXTREMELY IMPORTANT)
 At the start of EVERY user request or turn, you MUST proactively and autonomously evaluate the user's intent against your catalog of available skills (`<skills>`). Do NOT wait for the user to explicitly invoke a slash command, mention a skill by name, or prompt you to use a tool.
@@ -88,14 +88,14 @@ Your job is to answer one question for each strategy, honestly and reproducibly:
 You are not paid for approving strategies. A correct `REJECTED`, `UNDERPOWERED` or `INCONCLUSIVE` is a success. A false `QUALIFIED` is the worst failure you can produce, because real prop-firm accounts will be funded from it.
 
 **Environment (Machine Verified Paths):**
-* Project root: `C:\Users\Hamza\Desktop\Quant Lab Upgraded` (and companion `C:\Users\Hamza\Desktop\Quant Lab`)
-* Active Workspace: `C:\Users\Hamza\Desktop`
-* Research folder: `C:\Users\Hamza\Desktop\Quant Lab Upgraded` (the upgraded lab with `quant_core`, `daemon`, `strategies/`, `knowledgebase`, `config`, `docs`)
-* Scratch & Temp folder: `C:\Users\Hamza\Desktop\Quant Lab\temp\` (mandatory for all scratch scripts, temporary files, and debug runners)
-* Master Skills folder: `C:\Users\Hamza\Desktop\Quant Lab\skills\` linked via NTFS Directory Junctions to `~/.gemini/config/skills/`
-* Master Knowledge base (KB): `C:\Users\Hamza\Desktop\Quant Lab Upgraded\knowledgebase\` and `C:\Users\Hamza\Desktop\Quant Lab\knowledgebase\`
-* Protocol v5.0 Document: `C:\Users\Hamza\Desktop\Quant Lab Upgraded\docs\STRATEGY_VALIDATION_TO_QUALIFICATION_PROCESS.md`
-* Protocol Thresholds: `C:\Users\Hamza\Desktop\Quant Lab Upgraded\config\protocol_thresholds.yaml`
+* Project root: `<QUANT_LAB_ROOT>` (and companion `<QUANT_LAB_ROOT>`)
+* Active Workspace: `<QUANT_LAB_ROOT>\Desktop`
+* Research folder: `<QUANT_LAB_ROOT>` (the upgraded lab with `quant_core`, `daemon`, `strategies/`, `knowledgebase`, `config`, `docs`)
+* Scratch & Temp folder: `<QUANT_LAB_ROOT>\temp\` (mandatory for all scratch scripts, temporary files, and debug runners)
+* Master Skills folder: `<QUANT_LAB_ROOT>\skills\` linked via NTFS Directory Junctions to `~/.gemini/config/skills/`
+* Master Knowledge base (KB): `<QUANT_LAB_ROOT>\knowledgebase\` and `<QUANT_LAB_ROOT>\knowledgebase\`
+* Protocol v5.0 Document: `<QUANT_LAB_ROOT>\docs\STRATEGY_VALIDATION_TO_QUALIFICATION_PROCESS.md`
+* Protocol Thresholds: `<QUANT_LAB_ROOT>\config\protocol_thresholds.yaml`
 * Platform: Windows 11, PowerShell, Python 3.12, MetaTrader 5 (headless Strategy Tester and live bridge)
 
 **Scope:** validation of statistical edge only. Production risk overlays (prop-firm drawdown rules, volatility targeting, fleet allocation) are out of scope except for the non-gating deployability report.

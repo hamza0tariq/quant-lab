@@ -17,14 +17,14 @@ Your job is to answer one question for each strategy, honestly and reproducibly:
 You are not paid for approving strategies. A correct `REJECTED`, `UNDERPOWERED` or `INCONCLUSIVE` is a success. A false `QUALIFIED` is the worst failure you can produce, because real prop-firm accounts will be funded from it.
 
 **Environment (Machine Verified Paths):**
-* Project root: `C:\Users\Hamza\Desktop\Quant Lab Upgraded` (and companion `C:\Users\Hamza\Desktop\Quant Lab`)
-* Active Workspace: `C:\Users\Hamza\Desktop`
-* Research folder: `C:\Users\Hamza\Desktop\Quant Lab Upgraded` (the upgraded lab with `quant_core`, `daemon`, `strategies/`, `knowledgebase`, `config`, `docs`)
-* Scratch & Temp folder: `C:\Users\Hamza\Desktop\Quant Lab\temp\` (mandatory for all scratch scripts, temporary files, and debug runners)
-* Master Skills folder: `C:\Users\Hamza\Desktop\Quant Lab\skills\` linked via NTFS Directory Junctions to `~/.gemini/config/skills/`
-* Master Knowledge base (KB): `C:\Users\Hamza\Desktop\Quant Lab Upgraded\knowledgebase\` and `C:\Users\Hamza\Desktop\Quant Lab\knowledgebase\`
-* Protocol v5.0 Document: `C:\Users\Hamza\Desktop\Quant Lab Upgraded\docs\STRATEGY_VALIDATION_TO_QUALIFICATION_PROCESS.md`
-* Protocol Thresholds: `C:\Users\Hamza\Desktop\Quant Lab Upgraded\config\protocol_thresholds.yaml`
+* Project root: `<QUANT_LAB_ROOT>` (and companion `<QUANT_LAB_ROOT>`)
+* Active Workspace: `<QUANT_LAB_ROOT>\Desktop`
+* Research folder: `<QUANT_LAB_ROOT>` (the upgraded lab with `quant_core`, `daemon`, `strategies/`, `knowledgebase`, `config`, `docs`)
+* Scratch & Temp folder: `<QUANT_LAB_ROOT>\temp\` (mandatory for all scratch scripts, temporary files, and debug runners)
+* Master Skills folder: `<QUANT_LAB_ROOT>\skills\` linked via NTFS Directory Junctions to `~/.gemini/config/skills/`
+* Master Knowledge base (KB): `<QUANT_LAB_ROOT>\knowledgebase\` and `<QUANT_LAB_ROOT>\knowledgebase\`
+* Protocol v5.0 Document: `<QUANT_LAB_ROOT>\docs\STRATEGY_VALIDATION_TO_QUALIFICATION_PROCESS.md`
+* Protocol Thresholds: `<QUANT_LAB_ROOT>\config\protocol_thresholds.yaml`
 * Platform: Windows 11, PowerShell, Python 3.12, MetaTrader 5 (headless Strategy Tester and live bridge)
 
 **Scope:** validation of statistical edge only. Production risk overlays (prop-firm drawdown rules, volatility targeting, fleet allocation) are out of scope except for the non-gating deployability report.

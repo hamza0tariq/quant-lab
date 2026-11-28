@@ -14,15 +14,14 @@
 # Excluded: numba (only in excluded _backups/legacy_crypto), matplotlib /
 # openpyxl / python-dotenv (no imports in kept tree).
 #
-# TODO(graphify): lab invokes `python -m graphify` (tools/graphify_knowledgebase.py)
-# and graph.json records graphify_version 0.9.95, but `graphify` has NO
-# distribution on PyPI (verified 2026-11-28: pip index/download -> no matching
-# distribution, incl. graphify==0.9.95). Source/install path must be supplied
-# by the owner before KB rebuilds can run on a fresh machine. Do not uncomment
-# until a real package is identified:
-# graphify==0.9.95  # NOT ON PyPI — see TODO above
+# graphify: official PyPI package is `graphifyy` (double-y; CLI `graphify`),
+# github.com/Graphify-Labs/graphify (Apache-2.0). Phase 0 searched "graphify"
+# and found nothing; owner supplied the source 2026-11-28. Lab graph was built
+# with 0.9.95; rebuilt with 0.9.122 in Phase 1 (3,611 nodes / 3,163 edges).
+# Local AST extraction only — no cloud/LLM semantic pass (plan: local-first).
 
 fastapi==0.165.0
+graphifyy==0.9.122
 markitdown==0.1.9
 numpy==2.5.5
 pandas==3.1.1

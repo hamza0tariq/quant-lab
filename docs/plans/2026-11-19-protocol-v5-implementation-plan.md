@@ -59,8 +59,8 @@ Implement the complete, deterministic **Protocol v5.0 Validation Funnel** (Stage
   - Record SHA-256 content hashes of `quant_core/` and `protocol_thresholds.yaml` into `docs/provenance_manifest.json`.
 - [ ] **Step 0.2: Full Link-Target Backups**
   - Create snapshot directory `Quant Lab Upgraded/_backups/<YYYY-MM-DD_HHMMSS>/`.
-  - Backup target contents of all NTFS directory junctions (specifically `C:\Users\Hamza\Desktop\Quant Lab\skills\` linked to `~/.gemini/config/skills/`).
-  - Confirm execution user identity: `Hamza` (`C:\Users\Hamza\`).
+  - Backup target contents of all NTFS directory junctions (specifically `<QUANT_LAB_ROOT>\skills\` linked to `~/.gemini/config/skills/`).
+  - Confirm execution user identity: `Hamza` (`<QUANT_LAB_ROOT>\`).
 - [ ] **Step 0.3: Build SQLite Hash-Chain Ledger Engine (`ledger_db.py`)**
   - Implement SQLite database in WAL mode at `Quant Lab Upgraded/data/ledger/quant_ledger.db`.
   - Create append-only tables: `trials`, `stage_results`, `vault_accesses`, `verdicts`, `epochs`, `families`.
@@ -68,7 +68,7 @@ Implement the complete, deterministic **Protocol v5.0 Validation Funnel** (Stage
   - Enforce trial uniqueness constraint on `sha256(family_id + descriptor_hash + param_vector + gate_config)` to prevent fold-inflation of $K$.
   - Provide export utilities generating read-only view snapshots to `trial_ledger.json` and `vault_access_ledger.json`.
 - [ ] **Step 0.4: Technical Vault Quarantine & Loader Hard Date-Cap**
-  - Move 2026 data files to isolated directory: `C:\Users\Hamza\Desktop\Quant Lab Isolated Vault\`.
+  - Move 2026 data files to isolated directory: `<QUANT_LAB_ROOT> Isolated Vault\`.
   - Update `quant_core/data/loader.py` to assert a hard exception (`VaultQuarantineViolation`) if any query or file read requests data with timestamp $> \text{lab\_end}$ (`2025-12-31 23:59:59 UTC`).
   - Write unit test `tests/test_vault_quarantine_barrier.py` proving that regular loaders fail immediately when attempting to access 2026 data.
 - [ ] **Step 0.5: Formalize Epoch Configuration & Exposure Record**

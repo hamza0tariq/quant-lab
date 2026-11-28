@@ -73,6 +73,9 @@ __pycache__/
 knowledgebase/graphify-out/cache/
 knowledgebase/graphify-out/2026-10-28/
 knowledgebase/graphify-out/2026-11-19/
+knowledgebase/graphify-out/2026-11-28/
+knowledgebase/graphify-out/.graphify_build_state.json
+knowledgebase/graphify-out/.graphify_partition_cache.json
 knowledgebase/graphify-out/graph.html
 
 # --- Backups & binaries (archive to Drive) ---
