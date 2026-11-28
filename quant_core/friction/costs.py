@@ -26,6 +26,78 @@ from quant_core.friction.latency_engine import LatencySlippageEngine
 
 INDEX_SYMBOLS = {"NAS100", "SPX500", "US30", "GER40", "UK100", "DE40"}
 
+# MT5 exports the per-bar `spread` column in broker POINTS, not price units
+# (e.g. NAS100 spread=197 means 1.97 price points at 2-decimal quoting).
+# point_size = 10^-digits for the symbol's quote precision. The data catalog
+# (data/catalog.json, `point_size` per dataset) is the primary source; this
+# table is the labelled fallback for symbols verified from lab data files.
+POINT_SIZE_BY_SYMBOL = {
+    "NAS100": 0.01,
+    "US30": 0.1,
+    "SPX500": 0.1,
+    "GER40": 0.1,
+    "DE40": 0.1,
+    "UK100": 0.1,
+    "XAUUSD": 0.01,
+    "XAGUSD": 0.001,
+    "BTCUSD": 0.01,
+    "ETHUSD": 0.01,
+    "USDJPY": 0.001,
+    "EURUSD": 0.00001,
+    "GBPUSD": 0.00001,
+    "AUDUSD": 0.00001,
+    "USDCAD": 0.00001,
+    "USDCHF": 0.00001,
+    "NZDUSD": 0.00001,
+}
+
+_CATALOG_POINT_SIZE_CACHE: Optional[Dict[str, float]] = None
+
+
+def catalog_point_size(symbol: str) -> Optional[float]:
+    """Point size for `symbol` from data/catalog.json (`point_size` field).
+
+    Returns None when the catalog has no entry/field for the symbol —
+    callers must then fall back explicitly (never silently assume 1.0 for
+    MT5 point-denominated spreads without labelling the source).
+    """
+    global _CATALOG_POINT_SIZE_CACHE
+    if _CATALOG_POINT_SIZE_CACHE is None:
+        _CATALOG_POINT_SIZE_CACHE = {}
+        try:
+            import json
+            from pathlib import Path
+
+            cat_path = Path(__file__).resolve().parents[2] / "data" / "catalog.json"
+            cat = json.loads(cat_path.read_text())
+            for entry in cat.get("datasets", []):
+                ps = entry.get("point_size")
+                sym = str(entry.get("symbol") or "").upper()
+                if sym and ps:
+                    # Broker point = finest quote increment for the symbol;
+                    # coarser exports round prices but spread stays in
+                    # broker points, so take the minimum across datasets.
+                    cur = _CATALOG_POINT_SIZE_CACHE.get(sym)
+                    _CATALOG_POINT_SIZE_CACHE[sym] = float(ps) if cur is None else min(cur, float(ps))
+        except Exception:
+            _CATALOG_POINT_SIZE_CACHE = {}
+    return _CATALOG_POINT_SIZE_CACHE.get(str(symbol).upper())
+
+
+def resolve_point_size(symbol: str) -> tuple:
+    """(point_size, source_label) — catalog first, symbol table fallback.
+
+    Returns (1.0, "assumed_price_units") only when neither source knows the
+    symbol; the label makes the assumption visible in cost details.
+    """
+    ps = catalog_point_size(symbol)
+    if ps:
+        return float(ps), "catalog_point_size"
+    ps = POINT_SIZE_BY_SYMBOL.get(str(symbol).upper())
+    if ps:
+        return float(ps), "symbol_table_point_size"
+    return 1.0, "assumed_price_units"
+
 
 def commission_price(symbol: str, entry_price: float, firm_profile: Optional[Dict[str, Any]] = None) -> float:
     """
@@ -55,12 +127,16 @@ def per_bar_spread_p75(
     df: pd.DataFrame,
     session_mask: Optional[pd.Series] = None,
     percentile: float = 75.0,
+    point_size: float = 1.0,
 ) -> Optional[float]:
     """
-    P75 of the per-bar `spread` column, restricted to entry-session bars
-    when a mask is given. Returns None (UNKNOWN) when the column is absent
-    or has no finite values — callers must not silently substitute a
-    static spread without labelling the source.
+    P75 of the per-bar `spread` column IN PRICE UNITS, restricted to
+    entry-session bars when a mask is given. MT5 exports spread in broker
+    points, so callers pass the symbol's `point_size` (see
+    resolve_point_size) to convert points -> price units. Returns None
+    (UNKNOWN) when the column is absent or has no finite values — callers
+    must not silently substitute a static spread without labelling the
+    source.
     """
     if df is None or "spread" not in df.columns:
         return None
@@ -71,7 +147,7 @@ def per_bar_spread_p75(
     spreads = spreads[spreads > 0]
     if len(spreads) == 0:
         return None
-    return float(np.percentile(spreads.to_numpy(dtype=float), percentile))
+    return float(np.percentile(spreads.to_numpy(dtype=float), percentile)) * float(point_size)
 
 
 def nights_held(entry_time: Any, exit_time: Any) -> list:

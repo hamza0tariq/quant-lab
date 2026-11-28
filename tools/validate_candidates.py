@@ -53,7 +53,7 @@ except ImportError:  # pragma: no cover
 EMBEDDED_ENGINES = {
     "afzal_wavy_base", "connors_mean_reversion", "calendar_anomaly",
     "turn_of_month", "opening_range_breakout", "nr4_compression",
-    "supertrend_pullback", "donchian_trend", "asian_sweep",
+    "supertrend_pullback", "donchian_trend", "asian_sweep", "vwap_drift_pullback",
     "chianti_overnight_trisection", "silfrain_bollinger_reversal",
     "multi_inside_bar_breakout",
 }

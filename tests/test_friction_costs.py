@@ -35,8 +35,10 @@ def test_per_bar_spread_unknown_without_column():
         pd.DataFrame({"close": [1.0]}), "EURUSD"
     )
     assert source == "static_table_fallback"
+    # MT5 spread column is in broker POINTS: 20 points on EURUSD
+    # (point_size 0.00001) = 0.0002 price units.
     val2, source2 = SpreadDistributionModel.spread_from_bars(
-        pd.DataFrame({"spread": [0.0002] * 10}), "EURUSD"
+        pd.DataFrame({"spread": [20.0] * 10}), "EURUSD"
     )
     assert source2 == "per_bar_spread_column"
     assert val2 == pytest.approx(0.0002)

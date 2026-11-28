@@ -21,6 +21,8 @@ def get_strategy_eval_func(strategy_id: str, archetype: str = "auto") -> Callabl
     strat_lower = strategy_id.lower()
     arch_lower = archetype.lower()
 
+    if "vwap" in strat_lower and "drift" in strat_lower or arch_lower == "vwap_pullback_drift":
+        return _eval_vwap_drift_pullback
     if "dominant" in strat_lower or "multi_inside" in strat_lower:
         from .strategy_spec import _eval_multi_inside_bar_breakout
         return _eval_multi_inside_bar_breakout
@@ -586,6 +588,194 @@ def _eval_supertrend_pullback(df: pd.DataFrame, params: Dict[str, Any]) -> List[
                 sl = entry * (1.0 - sl_pct / 100.0)
                 tp = entry + target_rr * (entry - sl)
                 in_pos = True
+
+    return trades_r
+
+
+def _eval_vwap_drift_pullback(df: pd.DataFrame, params: Dict[str, Any]) -> List[float]:
+    """Matio Drift VWAP Pullback Engine (STRAT-42), implemented from source rules.
+
+    Sources: KB INSTITUTIONAL_PROP_TITANS_KNOWLEDGEBASE.md "THE DRIFT VWAP
+    PULLBACK ENGINE" (drift gate, counter-color trigger, 80/40 geometry,
+    guardrails); archive dossier Stage 1/7 (passive limit at VWAP, TIF,
+    cooldown/proximity production guardrails); EF Principle 1 (VWAP anchored
+    to Midnight Central). Session anchor is an EXPLICIT parameter — the lab
+    sources conflict (00:00 CT vs RTH 09:30 ET vs Globex 18:00 ET), so the
+    anchor must be declared, never assumed silently.
+
+    Params (defaults = sourced values):
+      vwap_anchor: "cme_midnight_ct" | "rth_0930_et" | "globex_1800_et"
+      vwap_slope_bars: 3 (15m on M5)   drift_bars: 12 (1h on M5)
+      drift_min_pct: 0.10 (percent)    window_start/window_end: "10:30"/"15:30"
+      window_tz: "America/New_York"    flat_time: "15:55"
+      entry_mode: "passive_limit" | "market_next_open"
+      require_counter_color: False (dossier) / True (KB trigger)
+      limit_tif_bars: 6                penetration_pts: 0.0
+      stop_pts: 80.0                   target_rr: 0.5
+      max_trades_per_day: 4            max_losses_per_day: 2 (consecutive)
+      cooldown_bars: 3 (900s on M5)    proximity_pts: 25.0 (0 = off)
+      max_holding_bars: 65             direction: LONG|SHORT|BOTH
+    Returns gross R multiples (friction applied by the pipeline).
+    """
+    if len(df) < 50:
+        return []
+    c = df["close"].values.astype(float)
+    h = df["high"].values.astype(float)
+    l = df["low"].values.astype(float)
+    o = df["open"].values.astype(float)
+    n = len(c)
+    eval_mask = df["_eval_active"].values if "_eval_active" in df.columns else np.ones(n, dtype=bool)
+
+    vol_col = "tick_volume" if "tick_volume" in df.columns else ("volume" if "volume" in df.columns else None)
+    vol = df[vol_col].values.astype(float) if vol_col else np.ones(n)
+    vol = np.where(np.isfinite(vol) & (vol > 0), vol, 1.0)
+
+    # --- time handling: loader delivers UTC-naive; assume UTC if naive ---
+    t = pd.to_datetime(df["time"])
+    if getattr(t.dt, "tz", None) is None:
+        t = t.dt.tz_localize("UTC")
+    anchor = str(params.get("vwap_anchor", "cme_midnight_ct")).lower()
+    if anchor == "rth_0930_et":
+        local = t.dt.tz_convert("America/New_York")
+        offset = pd.Timedelta(hours=9, minutes=30)
+    elif anchor == "globex_1800_et":
+        local = t.dt.tz_convert("America/New_York")
+        offset = pd.Timedelta(hours=18)
+    else:  # cme_midnight_ct (EF Principle 1)
+        local = t.dt.tz_convert("America/Chicago")
+        offset = pd.Timedelta(0)
+    session_key = (local - offset).dt.normalize()
+
+    typical = (h + l + c) / 3.0
+    pv = pd.Series(typical * vol)
+    cum_pv = pv.groupby(session_key.to_numpy()).cumsum().values
+    cum_vol = pd.Series(vol).groupby(session_key.to_numpy()).cumsum().values
+    vwap = np.where(cum_vol > 0, cum_pv / np.where(cum_vol > 0, cum_vol, 1.0), np.nan)
+
+    slope_bars = int(params.get("vwap_slope_bars", 3))
+    drift_bars = int(params.get("drift_bars", 12))
+    drift_min = float(params.get("drift_min_pct", 0.10)) / 100.0
+    stop_pts = float(params.get("stop_pts", 80.0))
+    target_rr = float(params.get("target_rr", params.get("risk_reward_ratio", 0.5)))
+    tif = int(params.get("limit_tif_bars", params.get("tif_bars", 6)))
+    penetration = float(params.get("penetration_pts", 0.0))
+    proximity = float(params.get("proximity_pts", 25.0))
+    cooldown = int(params.get("cooldown_bars", 3))
+    max_trades_day = int(params.get("max_trades_per_day", 4))
+    max_losses_day = int(params.get("max_losses_per_day", 2))
+    max_hold = int(params.get("max_holding_bars", 65))
+    entry_mode = str(params.get("entry_mode") or params.get("order_type") or "passive_limit").lower()
+    if entry_mode == "limit":
+        entry_mode = "passive_limit"
+    if entry_mode == "market":
+        entry_mode = "market_next_open"
+    require_cc = bool(params.get("require_counter_color", entry_mode == "market_next_open"))
+    direction = str(params.get("direction", "BOTH")).upper()
+    allow_long = direction in ("LONG", "BOTH")
+    allow_short = direction in ("SHORT", "BOTH")
+
+    win_tz = str(params.get("window_tz", "America/New_York"))
+    win_local = t.dt.tz_convert(win_tz)
+    win_start = str(params.get("window_start", "10:30"))
+    win_end = str(params.get("window_end", "15:30"))
+    flat_raw = str(params.get("flat_time", "15:55")).split()[0]
+    def _mins(s):
+        hh, mm = s.split(":")[:2]
+        return int(hh) * 60 + int(mm)
+    ws, we, ft = _mins(win_start), _mins(win_end), _mins(flat_raw)
+    mins = (win_local.dt.hour * 60 + win_local.dt.minute).values
+    day_key = win_local.dt.normalize().to_numpy()
+
+    trades_r: List[float] = []
+    trades_today = 0
+    consec_losses_today = 0
+    cur_day = None
+    next_signal_idx = 0
+    i = max(slope_bars, drift_bars)
+    while i < n - 1:
+        if day_key[i] != cur_day:
+            cur_day = day_key[i]
+            trades_today = 0
+            consec_losses_today = 0
+        if i < next_signal_idx or not eval_mask[i]:
+            i += 1
+            continue
+        if not (ws <= mins[i] <= we) or trades_today >= max_trades_day or consec_losses_today >= max_losses_day:
+            i += 1
+            continue
+        if not np.isfinite(vwap[i]) or session_key.to_numpy()[i] != session_key.to_numpy()[i - slope_bars]:
+            i += 1
+            continue
+        slope = vwap[i] - vwap[i - slope_bars]
+        drift = c[i] / c[i - drift_bars] - 1.0 if c[i - drift_bars] > 0 else 0.0
+
+        sig = 0
+        if allow_long and c[i] > vwap[i] and slope > 0 and drift >= drift_min:
+            sig = 1
+        elif allow_short and c[i] < vwap[i] and slope < 0 and drift <= -drift_min:
+            sig = -1
+        if sig == 0:
+            i += 1
+            continue
+        if require_cc and not ((sig == 1 and c[i] < o[i]) or (sig == -1 and c[i] > o[i])):
+            i += 1
+            continue
+        if proximity > 0 and abs(c[i] - vwap[i]) > proximity:
+            i += 1
+            continue
+
+        # --- entry ---
+        entry = None
+        entry_idx = None
+        if entry_mode == "market_next_open":
+            entry, entry_idx = float(o[i + 1]), i + 1
+        else:  # passive limit resting at VWAP_i, fills on touch/penetration within TIF
+            limit_px = float(vwap[i])
+            for j in range(i + 1, min(n, i + 1 + tif)):
+                if day_key[j] != cur_day:
+                    break
+                if sig == 1 and l[j] <= limit_px - penetration:
+                    entry, entry_idx = limit_px, j
+                    break
+                if sig == -1 and h[j] >= limit_px + penetration:
+                    entry, entry_idx = limit_px, j
+                    break
+        if entry is None:
+            i += 1
+            continue
+
+        # --- exit: stop / target / flat / max holding (stop wins ties) ---
+        sl = entry - sig * stop_pts
+        tp = entry + sig * target_rr * stop_pts
+        exit_px = None
+        exit_idx = None
+        for k in range(entry_idx, min(n, entry_idx + max_hold)):
+            if sig == 1:
+                if l[k] <= sl:
+                    exit_px, exit_idx = sl, k
+                    break
+                if h[k] >= tp:
+                    exit_px, exit_idx = tp, k
+                    break
+            else:
+                if h[k] >= sl:
+                    exit_px, exit_idx = sl, k
+                    break
+                if l[k] <= tp:
+                    exit_px, exit_idx = tp, k
+                    break
+            if mins[k] >= ft or day_key[k] != cur_day:
+                exit_px, exit_idx = float(c[k]), k
+                break
+        if exit_px is None:
+            exit_idx = min(n - 1, entry_idx + max_hold - 1)
+            exit_px = float(c[exit_idx])
+        r_out = sig * (exit_px - entry) / stop_pts
+        trades_r.append(round(float(r_out), 6))
+        trades_today += 1
+        consec_losses_today = consec_losses_today + 1 if r_out < 0 else 0
+        next_signal_idx = exit_idx + cooldown + 1
+        i = exit_idx + 1
 
     return trades_r
 

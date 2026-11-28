@@ -116,6 +116,31 @@ def track_descriptor(fm: dict, spec, track: str, overrides: dict | None = None) 
     params["direction"] = direction_raw
     if max_hold is not None:
         params["max_holding_bars"] = int(max_hold)
+    # Declared execution/guardrail fields from candidate rules (evaluators and
+    # the friction model read params, not frontmatter): fixed-pt stop distance
+    # (true R denominator), order type + limit TIF, daily guardrails, session.
+    stop_rule = rules.get("stop") or {}
+    if stop_rule.get("mode") == "fixed_pts" and stop_rule.get("pts") is not None:
+        params["stop_pts"] = float(stop_rule["pts"])
+    params["order_type"] = order_type
+    params["limit_tif_bars"] = int(overrides.get("limit_tif_bars") or rules.get("tif_bars") or 3)
+    for _k in ("max_trades_per_day", "max_losses_per_day", "cooldown_bars",
+               "proximity_pts", "penetration_pts", "vwap_anchor",
+               "vwap_slope_bars", "drift_bars", "drift_min_pct",
+               "require_counter_color", "entry_mode"):
+        if overrides.get(_k) is not None:
+            params[_k] = overrides[_k]
+        elif rules.get(_k) is not None:
+            params[_k] = rules[_k]
+    _win = (fm.get("sessions") or {}).get("window") or {}
+    if _win.get("start"):
+        params["window_start"] = str(_win["start"])
+    if _win.get("end"):
+        params["window_end"] = str(_win["end"])
+    if _win.get("tz"):
+        params["window_tz"] = str(_win["tz"])
+    if rules.get("flat_time"):
+        params["flat_time"] = str(rules["flat_time"])
     grid = [
         {**g, **({"risk_reward_ratio": float(target_rr), "target_rr": float(target_rr)} if target_rr is not None else {})}
         for g in grid

@@ -56,10 +56,13 @@ class SpreadDistributionModel:
         `spread` column; otherwise the labelled static fallback.
         Returns (spread_price, source_label).
         """
-        from quant_core.friction.costs import per_bar_spread_p75
+        from quant_core.friction.costs import per_bar_spread_p75, resolve_point_size
 
         pct = {"median": 50.0, "p75": 75.0, "p90": 90.0, "p99": 99.0}.get(stress_level, 75.0)
-        val = per_bar_spread_p75(df, session_mask=session_mask, percentile=pct)
+        point_size, _ps_source = resolve_point_size(symbol)
+        val = per_bar_spread_p75(
+            df, session_mask=session_mask, percentile=pct, point_size=point_size
+        )
         if val is not None:
             return val, "per_bar_spread_column"
         return cls.sample_spread(symbol, stress_level), "static_table_fallback"

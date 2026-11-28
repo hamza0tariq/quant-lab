@@ -296,6 +296,9 @@ def build_vectorized_evaluator(spec: StrategySpec) -> Callable[[pd.DataFrame, Di
     elif engine in ["calendar_anomaly"]:
         from quant_core.validation.strategy_dispatch import _eval_calendar_anomaly
         return _eval_calendar_anomaly
+    elif engine in ["vwap_drift_pullback"]:
+        from quant_core.validation.strategy_dispatch import _eval_vwap_drift_pullback
+        return _eval_vwap_drift_pullback
     elif engine in ["nr4_compression"]:
         from quant_core.validation.strategy_dispatch import _eval_nr4_compression
         return _eval_nr4_compression

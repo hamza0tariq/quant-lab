@@ -77,15 +77,25 @@ class UniversalValidationPipeline:
                 prov = json.load(f)
                 self.commit_hash = prov.get("quant_core_tree_sha256", "GENESIS")[:16]
 
-    def _cost_details(self, symbol: str, df: pd.DataFrame, sl_atr_mult: float = 2.0, latency_ms: int = 250) -> Dict[str, Any]:
+    def _cost_details(self, symbol: str, df: pd.DataFrame, sl_atr_mult: float = 2.0, latency_ms: int = 250, stop_pts: float = None) -> Dict[str, Any]:
         """
         Measured per-trade friction (F-12): per-bar spread P75 (static
         table only as labelled fallback), single commission schedule,
         latency slippage at 250ms, median ATR of the SUPPLIED frame
         (fold-local in Stage 4 — never end-of-sample), no clamping.
+
+        MT5 spread column is in broker POINTS — converted to price units
+        via the symbol's point size (catalog `point_size`, see
+        friction.costs.resolve_point_size). Risk distance: the candidate's
+        declared stop distance (`stop_pts`, price units) when supplied —
+        R must mean the strategy's own stop, not an ATR proxy. ATR×mult
+        remains the labelled fallback when no stop is declared.
         """
+        from quant_core.friction.costs import resolve_point_size
+
         sym = DataLoader.resolve_symbol_alias(symbol)
-        spread_pts = per_bar_spread_p75(df)
+        point_size, point_size_source = resolve_point_size(sym)
+        spread_pts = per_bar_spread_p75(df, point_size=point_size)
         spread_source = "per_bar_spread_column"
         if spread_pts is None:
             spread_pts = SpreadDistributionModel.sample_spread(sym, "p75")
@@ -95,16 +105,24 @@ class UniversalValidationPipeline:
         atr = float(tr.median()) if len(tr) > 0 else (close_price * 0.01)
         if atr <= 0:
             atr = close_price * 0.01
-        r_dist_pts = max(1e-6, atr * max(0.5, sl_atr_mult))
+        if stop_pts is not None and float(stop_pts) > 0:
+            r_dist_pts = float(stop_pts)
+            r_dist_source = "declared_stop_pts"
+        else:
+            r_dist_pts = max(1e-6, atr * max(0.5, sl_atr_mult))
+            r_dist_source = "atr_proxy"
         details = _friction_cost_r(sym, close_price, r_dist_pts, spread_pts, latency_ms=latency_ms)
         details["spread_source"] = spread_source
+        details["point_size"] = point_size
+        details["point_size_source"] = point_size_source
         details["atr_median"] = atr
         details["risk_distance_price"] = r_dist_pts
+        details["risk_distance_source"] = r_dist_source
         return details
 
-    def _resolve_cost_per_trade_r(self, symbol: str, df: pd.DataFrame, sl_atr_mult: float = 2.0) -> float:
+    def _resolve_cost_per_trade_r(self, symbol: str, df: pd.DataFrame, sl_atr_mult: float = 2.0, stop_pts: float = None) -> float:
         """Per-trade cost in R (see _cost_details). Unclamped, measured."""
-        return float(self._cost_details(symbol, df, sl_atr_mult)["cost_r"])
+        return float(self._cost_details(symbol, df, sl_atr_mult, stop_pts=stop_pts)["cost_r"])
 
     def load_strategy_from_file(self, file_path: str) -> Tuple[Dict[str, Any], Callable]:
         """Loads a Python edge strategy from a file or candidate markdown."""
@@ -324,7 +342,8 @@ class UniversalValidationPipeline:
         cost_per_trade_r = self._resolve_cost_per_trade_r(
             symbol,
             df_lab,
-            sl_atr_mult=descriptor.get("parameters", {}).get("sl_atr_mult", 2.0)
+            sl_atr_mult=descriptor.get("parameters", {}).get("sl_atr_mult", 2.0),
+            stop_pts=descriptor.get("parameters", {}).get("stop_pts"),
         )
         costs_arr = np.full(total_trades, cost_per_trade_r)
 
@@ -559,6 +578,7 @@ class UniversalValidationPipeline:
             fold_cost_details = self._cost_details(
                 symbol, _tr_active if not _tr_active.empty else df_tr,
                 sl_atr_mult=base_params.get("sl_atr_mult", 2.0),
+                stop_pts=base_params.get("stop_pts"),
             )
             fold_cost = float(fold_cost_details["cost_r"])
 
