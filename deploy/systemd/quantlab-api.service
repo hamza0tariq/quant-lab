@@ -1,0 +1,16 @@
+[Unit]
+Description=Quant Lab control-plane API (Phase 2)
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/home/ubuntu/quant-lab-repo
+EnvironmentFile=/home/ubuntu/.quant-lab/env
+ExecStart=/home/ubuntu/quant-lab-venv/bin/python -m uvicorn control_plane.api:app --host ${QUANT_LAB_BIND} --port 8765
+Restart=on-failure
+RestartSec=5
+MemoryMax=700M
+
+[Install]
+WantedBy=multi-user.target

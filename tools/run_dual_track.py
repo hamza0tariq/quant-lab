@@ -12,7 +12,7 @@ Numbers come only from pipeline result dicts; anything absent stays null
 strategies/ tree): <out>/<strategy_id>/dossier.{sprint,harvest}.md,
 scorecard.{sprint,harvest}.json, result.{sprint,harvest}.json,
 dual_track_summary.json. The pipeline's own ledger lives at
-<out>/ledger.db.
+<out>/ledger.db unless --ledger PATH selects a shared ledger (VM use).
 
 Usage:
   QUANT_LAB_DATA_DIR=/path/to/cleaned \
@@ -205,6 +205,8 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--candidate", action="append", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--ledger", default=None,
+                    help="engine ledger DB path (default: <out>/ledger.db)")
     args = ap.parse_args(argv)
 
     from quant_core.validation.strategy_spec import parse_candidate_content
@@ -216,7 +218,8 @@ def main(argv=None) -> int:
         t: json.loads((REPO / "docs" / "templates" / f"scorecard.{t}.json").read_text())
         for t in TRACKS
     }
-    pipeline = UniversalValidationPipeline(ledger_db_path=str(out / "ledger.db"))
+    ledger_path = Path(args.ledger) if args.ledger else out / "ledger.db"
+    pipeline = UniversalValidationPipeline(ledger_db_path=str(ledger_path))
     pipeline.output_root = out / "strategies"
 
     summaries = []

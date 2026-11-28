@@ -51,6 +51,7 @@ data/mt5_configs/*
 *.db-wal
 *.db-shm
 quant_ledger.db
+.state/
 queue/**/*.json
 temp/
 *.log

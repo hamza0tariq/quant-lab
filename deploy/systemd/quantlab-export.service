@@ -1,0 +1,10 @@
+[Unit]
+Description=Quant Lab nightly ledger export (Phase 2)
+After=network.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/quant-lab-repo
+EnvironmentFile=/home/ubuntu/.quant-lab/env
+ExecStart=/home/ubuntu/quant-lab-venv/bin/python tools/export_ledger.py
