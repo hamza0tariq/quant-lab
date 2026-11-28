@@ -21,16 +21,26 @@ checksum (sha256) and Drive path. Adding a pair/timeframe is a data operation,
 never a code change:
 
 1. Drop the file in Drive `Quant Lab/data/cleaned/` (parquet preferred; CSV stays supported).
-2. Run the intake validator (schema check:
-   `time,open,high,low,close,tick_volume,spread,real_volume`; gap/dup report).
-3. Create the catalog entry from **measured facts** — never trust filename date
-   ranges (audit P16: several `*_2014_2026` files were byte-identical to their
-   `*_2022_2026` twins).
+2. Run the ingest tool (fail-closed, §34):
+   `python tools/ingest_catalog.py --scan cleaned=<path> --scan binance_futures=<path>`
+   It measures every file from its **data** (rows, actual start/end, sha256,
+   columns, alignment, gaps, duplicates) — never trust filename date ranges
+   (audit P16: several `*_2014_2026` files are byte-identical to their
+   `*_2022_2026` twins; 83 of 185 registered files have lying filename years).
+3. Review `data/ingest_report.md`; rejected files land in `catalog.json`
+   `rejects[]` with reasons and never enter `datasets[]`.
 4. Every agent/worker then sees the dataset via the catalog / `GET /data/symbols`.
+   `quant_core.data.loader` resolves files through the catalog first
+   (parquet preferred over CSV twins), then filename candidates. Point it at
+   synced payloads with `QUANT_LAB_DATA_DIR` (a `cleaned/` dir) or
+   `QUANT_LAB_DRIVE_ROOT` (the `Quant Lab/` Drive folder); `QUANT_LAB_ROOT`
+   overrides repo-root detection (F-3 — no machine-specific paths in code).
 
 Datasets are immutable once registered; corrections create a new dated file +
-catalog entry so old runs stay reproducible. The catalog in this Phase 0 commit
-is a placeholder with zero registered datasets; Phase 1 populates it.
+catalog entry so old runs stay reproducible. Catalog populated 2026-11-28
+(Phase 1 workstream C): **185 registered / 11 rejected / 196 files scanned**
+(176 MT5 candle files + 19 Binance + 1 non-candle JSON). See
+`data/ingest_report.md` for rejects, duplicate-content groups and gap warnings.
 
 ## Timezone mechanism (plan §34 — mandatory, fail-closed)
 
@@ -67,15 +77,34 @@ Every dataset, existing or new, goes through the same ingest mechanism:
    schedules) in `tests/` assert conversions and session windows; a dataset that
    fails checks cannot enter the catalog.
 
-### Existing MT5 CSVs — verified source timezone (2026-11-28)
+### Existing MT5 data — verified source timezone (2026-11-28)
 
-Verified from the data (plan §36): existing MT5-style CSVs are **broker server
-time UTC+2 in winter / UTC+3 in summer (ET+7, daily close 17:00 ET)** — NOT UTC
-(M15 volume peak 16:30 in both seasons, midnight break). Catalog `source_tz` for
-these files is that schedule (declared as a fixed-per-season offset resolved via
-the America/New_York+7h rule at ingest, §34). Parquet timezone was pending
-verification at Phase 0 (pyarrow unavailable in the audit VM) and must be
-confirmed per symbol/source before conversion — do not assume.
+Verified from the data (plan §36 + Phase 1 workstream C): **all** existing MT5
+cleaned files — CSV and parquet, in every storage form (int64 epoch-seconds,
+`timestamp[ms/ns]` naive, and files whose parquet `datetime` index is labeled
+UTC) — are **broker server wall clock, UTC+2 winter / UTC+3 summer following
+US DST (America/New_York + 7h, daily close 17:00 ET)** — NOT true UTC. Parquet
+int64 values encode broker wall clock as if it were epoch seconds.
+
+Evidence (measured, see `data/ingest_report.md`): parquet↔CSV twins match at 0h
+offset with identical closes (±2h/±3h match ~0 bars); all 27 D1 parquet files
+open at 00:00 broker (true UTC would be 21:00/22:00); M15 volume peak 16:30–17:00
+broker in January and July; weekend gaps Fri 23:xx → Mon 00:00 broker; EURUSD
+Friday close 23:45 / Monday open 00:00 broker in US/EU mismatch weeks too
+(US-DST discriminator — an EU-schedule broker would differ). Catalog
+`source_tz` is `America/New_York+7h`; conversion `et-plus-7-v1`:
+`utc = (broker_naive − 7h)` localized in America/New_York. Ambiguous fall-back
+bars (24/7 crypto only) resolve to the first (EDT) occurrence; nonexistent
+spring-forward bars become gaps in the UTC view, never shifted bars (§34).
+
+Binance futures parquet is **true UTC** (`timestamp[ms, tz=UTC]`, D1 at 00:00
+UTC, 24/7) — catalog `source_tz: UTC`, identity conversion.
+
+Known loader gap (flagged, out of F-3 scope): `quant_core.data.loader` still
+converts intraday bars with `ambiguous="NaT"` + bfill/ffill and
+`nonexistent="shift_forward"`, which duplicates UTC timestamps on the few
+DST-transition bars in BTCUSD/ETHUSD files. Catalog conversion above is the
+correct rule; loader tz logic needs a follow-up fix.
 
 ## Ledger database
 
