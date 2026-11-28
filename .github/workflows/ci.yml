@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Secret scan (no secret paths tracked, no token-shaped strings)
+        run: |
+          if git ls-files | grep -E '(^|/)(accounts|google_accounts|telegram)\.json$|(^|/)\.env$|\.pem$|\.key$'; then
+            echo "::error::secret-like file tracked"; exit 1
+          fi
+          python skills/audit-static-code-scan/scripts/scan_code.py --root . --out /tmp/scan.csv || true
+          if grep -qiE 'secret|token|password' /tmp/scan.csv; then
+            echo "::error::secret-like content flagged by scan_code.py"; grep -iE 'secret|token|password' /tmp/scan.csv; exit 1
+          fi
+
+      - name: Candidate schema validation (fail-closed)
+        run: python tools/validate_candidates.py --candidates strategies/candidate
+
+      - name: Hermetic test suite
+        run: python -m pytest tests/ -q
