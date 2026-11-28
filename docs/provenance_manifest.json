@@ -1,0 +1,9 @@
+{
+  "timestamp_utc": "2026-11-19T11:44:46.152864+00:00",
+  "machine": "Windows 11",
+  "user": "Hamza",
+  "vcs": "git_unavailable_interim_provenance_mode",
+  "quant_core_tree_sha256": "1151a75773f398f1ae515eb4f60dfad9befe1530621b427a0fe41ec93c2d9438",
+  "protocol_thresholds_sha256": "218641d523200f38a93d821bf4aca3b84885080ea88fcc74510e64e7e390b3b0",
+  "provenance_note": "Reproducibility anchored via cryptographic tree hash per Protocol v5.0 Section 9.4 & Amendment A.5"
+}

@@ -1,0 +1,31 @@
+{
+  "_meta": {"purpose": "Condition dimensions for scenario-driven auditing of a CFD prop-firm trading system. Each value is a concrete condition to simulate or reason about. Extend, never delete.", "version": "2026-10-27"},
+  "dimensions": {
+    "time": ["normal_mid_session", "london_open_bar", "ny_cash_open_bar", "rollover_blackout_1645_1715_NY", "friday_15min_before_close", "friday_after_close", "sunday_reopen", "us_dst_start_week", "us_dst_end_day", "eu_dst_mismatch_weeks", "month_last_trading_day", "month_first_trading_day", "bank_holiday_thin_session", "leap_day_or_year_end", "host_clock_jumps_back_1h", "host_clock_drift_5s", "broker_server_offset_changes_midday"],
+    "market": ["normal", "gap_through_long_stop", "gap_through_short_stop", "spread_5x", "flash_crash_and_recovery", "low_liquidity", "strong_trend_day", "whipsaw_range_day", "high_impact_news_spike", "trading_halt_or_no_quotes", "stale_quotes_15s", "extreme_volatility_3x_atr"],
+    "data": ["complete", "missing_bar", "duplicate_bar", "out_of_order_bar", "higher_tf_missing", "higher_tf_stale", "history_shorter_than_warmup", "wrong_gmt_offset", "symbol_alias_mismatch", "zero_tick_volume", "nan_or_negative_price", "feed_reconnect_replays_bars"],
+    "account_state": ["fresh_start", "up_1pct", "near_profit_target", "daily_loss_at_50pct_of_internal_ceiling", "daily_loss_at_internal_ceiling", "daily_loss_at_firm_limit_minus_0.1pct", "near_trailing_floor", "profit_locked_trailing_floor", "after_payout_balance_reset", "account_locked", "restart_mid_day", "equity_far_below_balance_floating_loss", "three_positions_open", "margin_low"],
+    "account_size": ["5k", "10k", "25k", "100k"],
+    "firm_profile": ["daily_basis_start_balance", "daily_basis_start_equity", "daily_basis_higher_of", "daily_amount_pct_of_initial", "trailing_static", "trailing_equity_pct_of_peak", "trailing_equity_fixed_dollars", "trail_then_lock_at_initial", "consistency_largest_day_over_total_20", "consistency_best_day_over_target_30", "news_window_2min_blocks_open_close_tp", "instant_funding_no_target", "one_payout_then_close", "min_trading_days_5", "min_profitable_days_7"],
+    "execution": ["filled", "requote_10004", "rejected_10006", "invalid_stops_10016", "invalid_volume_10014", "market_closed_10018", "no_money_10019", "partial_fill_10010", "timeout_no_reply", "duplicate_dispatch", "slave_offline", "slave_restart_mid_trade", "broker_disconnect_with_open_positions", "autotrading_disabled_10027", "unsupported_filling_10030", "hedging_prohibited_10046", "stops_inside_freeze_level", "too_many_requests_10024"],
+    "system": ["hub_restart", "db_locked_or_busy", "disk_full", "log_dir_missing", "config_key_missing", "env_overrides_code_default", "telegram_api_down", "websocket_client_flood", "high_cpu_lag_2s", "memory_growth_24h", "two_instances_started"],
+    "signal": ["single_signal", "opposite_signals_same_symbol", "two_correlated_symbols_same_bar", "burst_of_5_signals", "duplicate_signal_same_bar", "signal_while_account_locked", "signal_at_flatten_cutoff", "signal_with_tp_zero", "signal_with_stop_wider_than_buffer", "signal_with_stop_inside_spread", "signal_for_symbol_not_in_market_watch"],
+    "edge_type": ["tp_sl_intraday", "time_exit_only", "multi_day_hold", "htf_filtered", "session_window", "calendar_day_rule", "mean_reversion_both_sides"],
+    "security": ["no_token_configured", "wrong_token", "token_in_url", "foreign_origin_cors", "unauthenticated_websocket", "replayed_control_command", "oversized_payload", "malformed_json"]
+  },
+  "must_cover_boundaries": [
+    "limit_exactly_hit_vs_one_tick_before", "equity_equals_floor_exactly", "daily_reset_second_before_and_after", "bar_close_second_vs_next_tick",
+    "min_lot_equals_allowed_risk_exactly", "lot_rounding_floor_vs_nearest", "risk_money_rounds_to_zero_lots", "consistency_ratio_exactly_at_threshold",
+    "friday_cutoff_minute_before_and_after", "dst_transition_hour_gap_and_overlap", "balance_zero_or_negative_equity", "sl_equals_entry"
+  ],
+  "known_failure_patterns": [
+    "minute-comparison bug: hour>=H and minute>=M", "guarded filter skipped when higher-timeframe data missing (fail-open)",
+    "security feature off when secret unset (fail-open)", "config default changed but env override wins", "tests writing to production DB/logs",
+    "placeholder or copied statistics in catalog/reports", "documents disagreeing with their own evidence CSV",
+    "returns computed on different capital bases for sibling modes", "R computed from median loss instead of intended risk",
+    "holdout used as selector", "validated server-time logic replaced by UTC (or vice versa) without parity test",
+    "edge never fires because a required timeframe is not built", "virtual tracker treats TP=0 as instant hit",
+    "request id collisions / no ack / no idempotency", "trade closed with null exit price and zero pnl",
+    "identical signals on many accounts treated as diversification"
+  ]
+}

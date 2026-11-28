@@ -1,0 +1,17 @@
+[Unit]
+Description=Quant Lab 24/7 Master Autonomous Daemon
+After=network.target tailscaled.service
+
+[Service]
+Type=simple
+User=azureuser
+WorkingDirectory=/opt/quant-lab
+Environment="PYTHONPATH=/opt/quant-lab"
+ExecStart=/opt/quant-lab/venv/bin/python -m daemon.master_daemon
+Restart=always
+RestartSec=5
+StandardOutput=append:/opt/quant-lab/temp/daemon.log
+StandardError=append:/opt/quant-lab/temp/daemon_err.log
+
+[Install]
+WantedBy=multi-user.target

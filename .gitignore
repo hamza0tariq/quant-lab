@@ -1,0 +1,97 @@
+# Quant Lab — .gitignore (Phase 0, 2026-11-28)
+# Base: audit part1 §B3 draft. Adaptations vs B3 (see Phase 0 report):
+#  - !data/catalog.json uncommented (placeholder catalog ships in Git)
+#  - explicit exceptions so strategies/candidate/*.md and tools/*.py are never ignored
+#  - data payload dirs use /* + !.gitkeep so empty scaffolding stays tracked
+#  - queue/ ignores runtime JSON only (B3 ignored the whole tree) so .gitkeep scaffolding is tracked
+#  - reports/ generated outputs ignored, .gitkeep scaffolding tracked
+#  - graphify snapshot ignore narrowed to the two excluded snapshots (2026-10-28, 2026-11-19);
+#    2026-11-28 kept per Phase 0 copy rules (regenerable; drop in a follow-up commit if unwanted)
+#  - .venv/ added
+
+# --- Secrets: NEVER commit (rotate if ever committed) ---
+config/accounts.json
+config/google_accounts.json
+config/telegram.json
+config/*.local.json
+.claude/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+id_rsa*
+*credentials*
+*secret*
+# Benign knowledgebase files with "secret" in video titles (audit B1) — not credentials:
+!knowledgebase/01_research_intake_and_sources/video_notes/cFcbh1tDau0_The_secret_to_successful_trading_is_public_trading.md
+!knowledgebase/01_research_intake_and_sources/video_transcripts/shorts/20_4KEOkTDvjss_the_secret_is_building_a_portfolio_of_strateg.txt
+
+# --- Data & runtime state (Drive / VPS only) ---
+data/cleaned/*
+!data/cleaned/.gitkeep
+data/binance_futures/*
+!data/binance_futures/.gitkeep
+data/ledger/*
+!data/ledger/.gitkeep
+data/raw/*
+!data/raw/.gitkeep
+data/features/*
+!data/features/.gitkeep
+data/metadata/*
+!data/metadata/.gitkeep
+data/prop_farm_export/*
+!data/prop_farm_export/.gitkeep
+data/mt5_configs/*
+!data/mt5_configs/.gitkeep
+*.parquet
+*.db
+*.db-wal
+*.db-shm
+quant_ledger.db
+queue/**/*.json
+temp/
+*.log
+*.lock
+config/cluster_state.json
+config/strategy_counter.json
+# Generated report outputs (scaffolding .gitkeep files stay tracked)
+reports/**/*.json
+reports/**/*.csv
+reports/**/*.md
+!reports/**/.gitkeep
+# Keep the placeholder data catalog tracked (populated from measured facts in Phase 1):
+!data/catalog.json
+
+# --- Build / cache artefacts ---
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+knowledgebase/graphify-out/cache/
+knowledgebase/graphify-out/2026-10-28/
+knowledgebase/graphify-out/2026-11-19/
+knowledgebase/graphify-out/graph.html
+
+# --- Backups & binaries (archive to Drive) ---
+_backups/
+backup/
+AUDIT/
+*.ex5
+*.zip
+strategies/mql5_backup/
+
+# --- OS / editor ---
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# --- Explicit keeps (must never be ignored) ---
+!strategies/candidate/*.md
+!strategies/candidate/.gitkeep
+!tools/*.py
+!data/catalog.json
+!data/README.md

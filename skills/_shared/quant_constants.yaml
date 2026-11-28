@@ -1,0 +1,79 @@
+# SINGLE SOURCE OF TRUTH for numeric policy used by every skill.
+# If a SKILL.md disagrees with this file, this file wins and the SKILL.md must be corrected.
+# Values marked (policy) are defaults chosen BEFORE looking at results; change them only in a dated edit here.
+version: "2026-10-27"
+
+paths:                       # never hardcode a user profile path in any skill or script
+  quant_lab_root: "${QUANT_LAB_ROOT}"
+  prop_farm_root: "${PROP_FARM_ROOT}"
+  temp_dir: "${QUANT_LAB_ROOT}/temp"
+  knowledgebase: "${QUANT_LAB_ROOT}/knowledgebase"
+  firm_profiles: "${PROP_FARM_ROOT}/config/firm_profiles"
+  trial_registry: "${QUANT_LAB_ROOT}/knowledgebase/trial_registry.jsonl"
+
+data_governance:
+  lab_start: "2022-01-01"
+  lab_end: "2025-12-31"
+  vault_start: "2026-01-01"
+  vault_frozen_through: "2026-10-22"
+  vault_status: "CONSUMED"          # many candidates were pass/fail tested on it; it can no longer be an unbiased holdout
+  forward_clean_start: "2026-10-23" # confirm; only data AFTER a candidate's pre-registration timestamp is a clean holdout
+  holdout_rule: "A holdout is read once per candidate. Every read is logged and counts toward K."
+
+statistics:                         # (policy)
+  min_trades_baseline: 100
+  min_trades_baseline_daily_tf: 40
+  min_trades_promotion_oos: 100     # below this the edge is LOW_N: capped risk weight, never 'qualified'
+  ci_level_screen: 0.90
+  ci_level_promotion: 0.95
+  t_stat_literature_claims: 3.0
+  dsr_min_probability: 0.95
+  bootstrap_resamples: 10000
+  bootstrap_seed: 20261027
+  wfo_wfe_min: 0.50
+  wfo_min_positive_folds_fraction: 0.67
+  plateau_neighborhood: 0.20
+  plateau_min_ratio: 0.85
+  max_free_parameters_single_edge: 3
+  max_free_parameters_composite: 3
+  max_components_composite: 3
+
+risk:                               # (policy) expressed relative to the firm profile, not to nominal account size
+  internal_ceiling_fraction_of_firm_limit: 0.75   # internal daily/trailing ceiling = 0.75 x firm limit
+  thermostat_tier_fractions: [0.33, 0.66, 1.00]   # of internal daily ceiling
+  thermostat_size_multipliers: [0.50, 0.25, 0.00]
+  per_trade_risk_max_fraction_of_remaining_daily_headroom: 0.20
+  per_trade_risk_max_fraction_of_trailing_buffer_sprint: 0.08
+  per_trade_risk_max_fraction_of_trailing_buffer_harvest: 0.05
+  vol_scale_clamp: [0.50, 1.00]     # never size UP on a prop account
+  friction_ceiling_fraction_of_stop: 0.05
+  min_lot_risk_ratio_max: 0.15      # min-lot risk / remaining daily headroom; recomputed continuously, not a permanent ban
+
+monte_carlo:                        # (policy)
+  runs_tail: 100000
+  breach_prob_tolerance_per_cycle: 0.02
+  breach_prob_upper_bound_95: 0.03
+  edge_haircut_selection_bias: 0.50 # shrink point estimate of expectancy toward 0 when the edge was selected on its own data
+  stress_correlation_floor_same_asset_class: 0.70
+
+portfolio:                          # (policy)
+  diversification_credit_max_abs_corr: 0.30   # overlap-adjusted, on days where both traded, plus tail co-movement check
+  hard_cap_abs_corr: 0.60
+  max_risk_share_per_asset_family: 0.40
+  family_definition: "same underlying factor (e.g. NAS100+SPX500+US30 are one US-equity-index family)"
+
+time:
+  storage_tz: "UTC"
+  us_cash_session: {tz: "America/New_York", open: "09:30", close: "16:00"}
+  london_session:  {tz: "Europe/London",    open: "08:00", close: "16:30"}
+  tokyo_session:   {tz: "Asia/Tokyo",       open: "09:00", close: "15:00"}
+  fx_week_close:   {tz: "America/New_York", weekday: "Friday", time: "17:00"}
+  rollover_blackout: {tz: "America/New_York", start: "16:45", end: "17:15"}
+  weekend_flatten_minutes_before_close: 15
+  rule: "Session logic is written in exchange-local time and converted with a tz database. Never hardcode a server-time hour."
+
+forward_test:                       # (policy)
+  demo_min_weeks: 4
+  demo_min_trades_per_edge_for_graduation: 30
+  slippage_tolerance_vs_model: 0.25   # live mean slippage may exceed modeled by at most 25 percent
+  micro_risk_stages: [0.25, 0.50, 1.00]

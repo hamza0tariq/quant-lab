@@ -1,0 +1,5 @@
+{
+  "allowed_chat_ids": [],
+  "bot_token": "REPLACE_ME",
+  "poll_interval_seconds": 2
+}

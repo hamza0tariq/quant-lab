@@ -1,0 +1,38 @@
+# Quant Lab — requirements (Phase 0, 2026-11-28)
+# Python 3.12. Direct dependencies pinned to versions verified installable
+# on Python 3.12.3 (clean-venv install + import smoke, Phase 0).
+# Derived from imports across the kept tree, reconciled with AUDIT_REPORT.md #8.
+# Transitive dependencies are resolved by pip at install time.
+#
+# Import map (kept tree):
+#   numpy, pandas, scipy, pydantic, fastapi, youtube-transcript-api, yt-dlp,
+#   pyyaml (import yaml), pytest — top-level imports
+#   pdfplumber, markitdown — lazy imports in intake/parsers/pdf_extractor.py
+#   requests — skills/_archive/institutional-flow-tracker scripts
+#   pyarrow — implicit: pandas parquet engine (quant_core/data/loader.py)
+#   uvicorn — implicit: FastAPI server (launch_quant_lab.bat, deploy/)
+# Excluded: numba (only in excluded _backups/legacy_crypto), matplotlib /
+# openpyxl / python-dotenv (no imports in kept tree).
+#
+# TODO(graphify): lab invokes `python -m graphify` (tools/graphify_knowledgebase.py)
+# and graph.json records graphify_version 0.9.95, but `graphify` has NO
+# distribution on PyPI (verified 2026-11-28: pip index/download -> no matching
+# distribution, incl. graphify==0.9.95). Source/install path must be supplied
+# by the owner before KB rebuilds can run on a fresh machine. Do not uncomment
+# until a real package is identified:
+# graphify==0.9.95  # NOT ON PyPI — see TODO above
+
+fastapi==0.165.0
+markitdown==0.1.9
+numpy==2.5.5
+pandas==3.1.1
+pdfplumber==0.11.11
+pyarrow==26.0.1
+pydantic==2.14.4
+pytest==9.2.0
+pyyaml==6.0.4
+requests==2.34.2
+scipy==1.18.1
+uvicorn==0.55.0
+youtube-transcript-api==1.2.5
+yt-dlp==2026.11.23

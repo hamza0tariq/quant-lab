@@ -1,0 +1,15 @@
+[Unit]
+Description=Quant Lab Conversational Telegram Agent Bot
+After=network.target
+
+[Service]
+Type=simple
+User=azureuser
+WorkingDirectory=/opt/quant-lab
+Environment="PYTHONPATH=/opt/quant-lab"
+ExecStart=/opt/quant-lab/venv/bin/python -m agent.telegram_bot
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
