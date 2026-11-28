@@ -1,8 +1,9 @@
-# Context budget — tiered loading rules (stub, Phase 0)
+# Context budget — tiered loading rules (plan §39)
 
-> Stub capturing plan §39. Binding for all agents (Muse app, Gemini app, Claude Code,
-> Antigravity, VM chat-panel backends). Full `kb_query` + distilled Mateo doctrine land
-> in Phase 1/4; this stub fixes the rules now so no agent bulk-loads by habit.
+> Binding for all agents (Muse app, Gemini app, Claude Code, Antigravity,
+> VM chat-panel backends). `kb_query` (`tools/kb_query.py`) and the distilled
+> Mateo doctrine (`docs/MATEO_DOCTRINE.md`) are delivered (Phase 1) — this
+> file fixes the loading rules so no agent bulk-loads by habit.
 
 ## Layered context — load only the tier the task needs
 
@@ -19,7 +20,7 @@
 
 ## Mateo without the token bill
 
-One distilled `docs/MATEO_DOCTRINE.md` (Phase 1/4 must-do: canonical rules + geometry +
+One distilled `docs/MATEO_DOCTRINE.md` (canonical rules + geometry +
 bans distilled from the 726 transcripts, every rule traceable to a transcript locator)
 plus the Mateo block in `quant_constants.yaml`. Agents load the doctrine, never the
 transcripts.

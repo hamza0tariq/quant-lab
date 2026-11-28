@@ -4,7 +4,7 @@
 
 - **Rules:** this file (`AGENTS.md`) is the operator rulebook. Read it first.
 - **Skills (single source):** `skills/*/SKILL.md` — task playbooks live there; `skills/_shared/quant_constants.yaml` holds the numeric constants (wins over skill text on conflict). Gate thresholds also in `config/protocol_thresholds.yaml`.
-- **Tool index:** `docs/TOOL_MAP.md` — which tool/script/skill does what (stub in Phase 0; full command detail in Phase 4).
+- **Tool index:** `docs/TOOL_MAP.md` — which tool/script/skill does what (full version, Phase 4). First-time setup: `docs/SETUP.md`; desktop: `docs/SETUP_DESKTOP.md`; MCP configs: `docs/mcp/`.
 - **Sync model:** `docs/SYNC_MODEL.md` — Git is the source of truth for code/skills/candidates/docs; Google Drive holds candle data, outputs and ledger exports. State never lives only in one agent's chat or sandbox.
 - **Candidates:** `strategies/candidate/` — one file per candidate in CandidateSpec v6 format (see `strategies/candidate/README.md`); no results/metrics/verdicts inside candidate files.
 - **Scope:** validation only, no trading. **Mateo doctrine is the top doctrine** — see `docs/MATEO_*.md` and `knowledgebase/architecture/MATEO_*.md`.
