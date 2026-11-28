@@ -3,7 +3,10 @@
 ## VM dashboard (full control surface)
 
 Served by `control_plane.api` at `GET /` on `http://100.116.67.44:8765/`
-(Tailscale only, HTTP Basic auth). Single-file frontend
+(Tailscale only; **no login** — owner decision 2026-11-29: the security
+boundary is Tailscale membership, bind stays on the tailnet IP only,
+never public. Set `QUANT_LAB_DASHBOARD_AUTH=basic` in the VM env to
+re-enable the HTTP Basic login). Single-file frontend
 (`web_dashboard/frontend/index.html`, no CDN dependencies) with tabs:
 Overview, Candidates (full 227 registry incl. `_manual_review`),
 Candidate detail (Edge Brief + Sprint/Harvest profiles), Runs
@@ -11,7 +14,9 @@ Candidate detail (Edge Brief + Sprint/Harvest profiles), Runs
 (search/entry/capture), Ledger, Chat.
 
 Auth: `/api/*` and `/jobs*` accept `X-API-Key` (machine clients) **or**
-valid dashboard Basic credentials (same-origin browser JS). Fail-closed
+the same-origin `ql_dash` cookie set when the dashboard page is served
+(HttpOnly; value = API key, so the owner never types anything; in
+`basic` mode valid Basic credentials also pass). Fail-closed
 when neither is configured.
 
 Owner gate (plan §42): `POST /jobs/validate` and MCP

@@ -46,9 +46,13 @@ sudo systemctl enable --now quantlab-api quantlab-mcp quantlab-export.timer
 ## Auth
 
 - `GET /health` — no auth; returns `{status, commit}` only.
-- `/api/*`, `/jobs*`, `POST /mcp` — `X-API-Key` header == `QUANT_LAB_API_KEY`.
-- `GET /` (dashboard) — HTTP Basic (`QUANT_LAB_DASH_USER`/`QUANT_LAB_DASH_PASSWORD`).
-- Unset auth env vars fail closed (503), never open.
+- `/api/*`, `/jobs*`, `POST /mcp` — `X-API-Key` header == `QUANT_LAB_API_KEY`
+  (dashboard browser calls ride the `ql_dash` cookie set by `GET /`).
+- `GET /` (dashboard) — **no login by default** (owner decision
+  2026-11-29; Tailscale membership is the boundary, bind is tailnet-IP
+  only). `QUANT_LAB_DASHBOARD_AUTH=basic` re-enables HTTP Basic
+  (`QUANT_LAB_DASH_USER`/`QUANT_LAB_DASH_PASSWORD`).
+- Unset API key fails closed (503) for `/api/*`, never open.
 
 ## API surface
 

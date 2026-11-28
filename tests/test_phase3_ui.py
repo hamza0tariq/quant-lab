@@ -115,17 +115,27 @@ def test_overview_counts(client):
     assert body["chat"]["default"] == "gemini"
 
 
-def test_basic_auth_reaches_api(client):
-    # Dashboard JS rides Basic credentials same-origin.
-    resp = client.get("/api/candidates", headers=basic())
+def test_dashboard_no_login_and_cookie_api_access(client):
+    # Owner decision: no dashboard login by default (tailnet boundary).
+    resp = client.get("/")
     assert resp.status_code == 200
-    # No credentials at all -> 401; wrong key -> 401.
+    # Cookie set by the dashboard authorizes same-origin /api calls.
+    assert client.get("/api/candidates").status_code == 200
+    # Without key or cookie -> 401; wrong key -> 401.
+    client.cookies.clear()
     assert client.get("/api/candidates").status_code == 401
     assert client.get(
         "/api/candidates", headers={"X-API-Key": "wrong"}).status_code == 401
-    # Dashboard page itself: 401 unauthenticated, 200 with Basic.
+    # Machine auth unchanged.
+    assert client.get("/api/candidates", headers=auth()).status_code == 200
+
+
+def test_dashboard_basic_mode_reenabled(client, monkeypatch):
+    monkeypatch.setenv("QUANT_LAB_DASHBOARD_AUTH", "basic")
     assert client.get("/").status_code == 401
     assert client.get("/", headers=basic()).status_code == 200
+    # Basic also reaches /api in basic mode.
+    assert client.get("/api/candidates", headers=basic()).status_code == 200
 
 
 def test_owner_gate_at_core_level(lab):

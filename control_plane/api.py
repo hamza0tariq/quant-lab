@@ -58,34 +58,56 @@ def _basic_ok(request: Request) -> bool | None:
     return False
 
 
+def _dashboard_auth_mode() -> str:
+    """Owner decision (2026-11-29): dashboard login OFF by default —
+    the security boundary is Tailscale membership (bind stays on the
+    tailnet IP only, never public). Set QUANT_LAB_DASHBOARD_AUTH=basic
+    to re-enable the HTTP Basic login."""
+    mode = (os.environ.get("QUANT_LAB_DASHBOARD_AUTH") or "off").strip().lower()
+    return "basic" if mode == "basic" else "off"
+
+
+_DASH_COOKIE = "ql_dash"
+
+
 @app.middleware("http")
 async def auth_middleware(request: Request, call_next):
     path = request.url.path
     if path == "/health":
         return await call_next(request)
+    expected = os.environ.get("QUANT_LAB_API_KEY")
     if path.startswith("/api/") or path.startswith("/jobs"):
-        # Machine clients use X-API-Key; the same-origin dashboard JS
-        # rides the browser's Basic credentials. Either valid credential
-        # passes; neither configured -> 503 (fail-closed).
-        expected = os.environ.get("QUANT_LAB_API_KEY")
-        basic = _basic_ok(request)
+        # Machine auth unchanged: X-API-Key. The dashboard browser
+        # rides a same-origin cookie set when the dashboard page was
+        # served (tailnet-only surface, owner-accepted boundary).
+        # In basic mode, valid Basic credentials also pass.
         if expected and request.headers.get("x-api-key") == expected:
             return await call_next(request)
-        if basic:
+        if expected and request.cookies.get(_DASH_COOKIE) == expected:
             return await call_next(request)
-        if not expected and basic is None:
+        if _dashboard_auth_mode() == "basic" and _basic_ok(request):
+            return await call_next(request)
+        if not expected:
             return _unauthorized("API auth not configured", status_code=503)
         return _unauthorized("missing or invalid credentials",
                              www_authenticate="Basic")
-    # Everything else (dashboard pages) uses HTTP Basic.
-    basic = _basic_ok(request)
-    if basic is None:
-        return _unauthorized("dashboard auth not configured", status_code=503,
-                             www_authenticate="Basic")
-    if not basic:
-        return _unauthorized("missing or invalid dashboard credentials",
-                             www_authenticate="Basic")
-    return await call_next(request)
+    # Dashboard pages.
+    if _dashboard_auth_mode() == "basic":
+        basic = _basic_ok(request)
+        if basic is None:
+            return _unauthorized("dashboard auth not configured", status_code=503,
+                                 www_authenticate="Basic")
+        if not basic:
+            return _unauthorized("missing or invalid dashboard credentials",
+                                 www_authenticate="Basic")
+        return await call_next(request)
+    # Auth off (owner decision): serve directly; set the same-origin
+    # cookie the dashboard JS needs for /api calls. No login typed.
+    response = await call_next(request)
+    if expected:
+        response.set_cookie(_DASH_COOKIE, expected, httponly=True,
+                            samesite="lax", path="/")
+    return response
 
 
 def _git_commit() -> str:

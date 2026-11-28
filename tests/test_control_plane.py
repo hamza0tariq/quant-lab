@@ -145,7 +145,22 @@ def test_auth_rejects_without_key(client):
     assert client.get("/api/candidates", headers={"X-API-Key": "wrong"}).status_code == 401
 
 
-def test_dashboard_basic_auth(client):
+def test_dashboard_no_login_by_default(client):
+    # Owner decision 2026-11-29: dashboard auth off by default
+    # (Tailscale membership is the boundary). Page loads with no
+    # credentials and sets the same-origin API cookie.
+    resp = client.get("/")
+    assert resp.status_code == 200
+    assert "dash" in resp.text
+    assert "ql_dash" in resp.headers.get("set-cookie", "")
+    # The cookie authorizes dashboard /api calls; without it -> 401.
+    assert client.get("/api/candidates").status_code == 200  # cookie jar
+    client.cookies.clear()
+    assert client.get("/api/candidates").status_code == 401
+
+
+def test_dashboard_basic_auth_when_enabled(client, monkeypatch):
+    monkeypatch.setenv("QUANT_LAB_DASHBOARD_AUTH", "basic")
     assert client.get("/").status_code == 401
     creds = base64.b64encode(b"dashuser:dashpass").decode()
     resp = client.get("/", headers={"Authorization": f"Basic {creds}"})
