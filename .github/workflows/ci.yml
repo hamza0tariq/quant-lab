@@ -26,8 +26,11 @@ jobs:
             echo "::error::secret-like file tracked"; exit 1
           fi
           python skills/audit-static-code-scan/scripts/scan_code.py --root . --out /tmp/scan.csv || true
-          if grep -qiE 'secret|token|password' /tmp/scan.csv; then
-            echo "::error::secret-like content flagged by scan_code.py"; grep -iE 'secret|token|password' /tmp/scan.csv; exit 1
+          # Fail only on real secret-rule findings (R009 = possible secret) outside
+          # tests/ (test fixtures use dummy credentials). A plain word grep for
+          # secret|token|password false-positives on comments/messages.
+          if grep -E '^R009,' /tmp/scan.csv | grep -v '/tests/'; then
+            echo "::error::secret-like content flagged by scan_code.py (R009 outside tests/)"; exit 1
           fi
 
       - name: Candidate schema validation (fail-closed)
