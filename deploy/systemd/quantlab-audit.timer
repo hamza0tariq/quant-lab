@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly Quant Lab audit recompute (Sundays 03:00 UTC)
+
+[Timer]
+OnCalendar=Sun *-*-* 03:00:00 UTC
+Persistent=true
+Unit=quantlab-audit.service
+
+[Install]
+WantedBy=timers.target

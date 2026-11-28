@@ -1,0 +1,11 @@
+[Unit]
+Description=Quant Lab watchdog (Phase 5, restarts api/mcp if down)
+After=network.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/quant-lab-repo
+EnvironmentFile=/home/ubuntu/.quant-lab/env
+ExecStart=/home/ubuntu/quant-lab-venv/bin/python tools/watchdog.py
+MemoryMax=256M

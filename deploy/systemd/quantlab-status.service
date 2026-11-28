@@ -1,0 +1,11 @@
+[Unit]
+Description=Quant Lab daily status summary (Phase 5)
+After=network.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/quant-lab-repo
+EnvironmentFile=/home/ubuntu/.quant-lab/env
+ExecStart=/home/ubuntu/quant-lab-venv/bin/python tools/status_summary.py
+MemoryMax=256M

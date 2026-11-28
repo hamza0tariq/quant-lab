@@ -1,0 +1,11 @@
+[Unit]
+Description=Quant Lab intake processor (Phase 5, capture+normalize only)
+After=network.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/quant-lab-repo
+EnvironmentFile=/home/ubuntu/.quant-lab/env
+ExecStart=/home/ubuntu/quant-lab-venv/bin/python tools/intake_process.py
+MemoryMax=512M

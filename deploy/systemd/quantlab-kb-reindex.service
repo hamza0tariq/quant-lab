@@ -1,0 +1,11 @@
+[Unit]
+Description=Quant Lab KB graph reindex (Phase 5, dirty-checked)
+After=network.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/quant-lab-repo
+EnvironmentFile=/home/ubuntu/.quant-lab/env
+ExecStart=/home/ubuntu/quant-lab-venv/bin/python tools/kb_reindex.py --if-dirty
+MemoryMax=900M

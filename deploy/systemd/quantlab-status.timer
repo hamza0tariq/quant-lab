@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily Quant Lab status summary (00:30 UTC)
+
+[Timer]
+OnCalendar=*-*-* 00:30:00 UTC
+Persistent=true
+Unit=quantlab-status.service
+
+[Install]
+WantedBy=timers.target

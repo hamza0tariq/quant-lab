@@ -1,0 +1,11 @@
+[Unit]
+Description=Quant Lab weekly audit recompute (Phase 5, read-only)
+After=network.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/quant-lab-repo
+EnvironmentFile=/home/ubuntu/.quant-lab/env
+ExecStart=/home/ubuntu/quant-lab-venv/bin/python tools/audit_recompute.py
+MemoryMax=512M

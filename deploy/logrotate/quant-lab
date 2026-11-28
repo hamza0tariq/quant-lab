@@ -1,0 +1,10 @@
+# Quant Lab status logs (Phase 5). Install: sudo cp deploy/logrotate/quant-lab /etc/logrotate.d/quant-lab
+/home/ubuntu/quant-lab-status/*.log {
+    weekly
+    rotate 8
+    compress
+    missingok
+    notifempty
+    su ubuntu ubuntu
+    create 0644 ubuntu ubuntu
+}

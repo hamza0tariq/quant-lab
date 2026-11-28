@@ -1,0 +1,10 @@
+[Unit]
+Description=Hourly Quant Lab intake processing
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+Unit=quantlab-intake.service
+
+[Install]
+WantedBy=timers.target

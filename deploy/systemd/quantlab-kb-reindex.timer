@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily Quant Lab KB graph reindex (01:30 UTC, dirty-checked)
+
+[Timer]
+OnCalendar=*-*-* 01:30:00 UTC
+Persistent=true
+Unit=quantlab-kb-reindex.service
+
+[Install]
+WantedBy=timers.target

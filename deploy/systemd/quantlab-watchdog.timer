@@ -1,0 +1,10 @@
+[Unit]
+Description=Quant Lab watchdog every 15 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=15min
+Unit=quantlab-watchdog.service
+
+[Install]
+WantedBy=timers.target
