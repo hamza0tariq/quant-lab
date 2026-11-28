@@ -95,3 +95,7 @@ Thumbs.db
 !tools/*.py
 !data/catalog.json
 !data/README.md
+
+# Ingestion ledgers: runtime state, may embed URLs/IDs (audit S7) — owner review before tracking
+intake/ledger/ingestion_ledger.json
+knowledgebase/01_research_intake_and_sources/ingestion_ledger.json
