@@ -18,7 +18,11 @@ def test_loader_blocks_vault_dates_by_default():
 
 def test_loader_hard_caps_lab_data():
     # Loading without specifying end_date must strictly cap data at 2025-12-31 23:59:59
-    df = DataLoader.load("EURUSD", "M15", start_date="2022-01-01", end_date="2025-12-31", allow_vault=False)
+    # Hermetic (F-20): candle payloads live in Drive, not Git — skip when absent.
+    try:
+        df = DataLoader.load("EURUSD", "M15", start_date="2022-01-01", end_date="2025-12-31", allow_vault=False)
+    except FileNotFoundError:
+        pytest.skip("candle payload not synced (Drive data absent in this checkout)")
     assert not df.empty
     max_time = df["time"].max()
     assert max_time <= pd.to_datetime("2025-12-31 23:59:59")

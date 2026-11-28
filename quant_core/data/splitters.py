@@ -76,6 +76,15 @@ class WFOPeriodSplitter:
         return folds
 
     @staticmethod
+    def get_headline_folds() -> List[FoldDefinition]:
+        """
+        Headline validation topology (tier-1 spec): annual expanding
+        (train 2022/test 2023, train 2022-23/test 2024, train 2022-24/
+        test 2025). Rolling folds are the secondary topology.
+        """
+        return WFOPeriodSplitter.get_annual_expanding_folds()
+
+    @staticmethod
     def get_regime_blocks() -> List[Dict[str, str]]:
         """
         4 distinct annual market regime blocks (2022-2025).

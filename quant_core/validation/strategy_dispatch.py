@@ -9,7 +9,7 @@ Directives:
 - Eliminates hardcoded dummy placeholder evaluation functions.
 """
 
-from typing import Dict, Any, List, Callable
+from typing import Dict, Any, List, Callable, Union
 import numpy as np
 import pandas as pd
 
@@ -364,7 +364,7 @@ def _eval_turn_of_month(df: pd.DataFrame, params: Dict[str, Any]) -> List[float]
     frequency = params.get("frequency", "window_days")
 
     tr = np.maximum(h - l, np.maximum(np.abs(h - np.roll(c, 1)), np.abs(l - np.roll(c, 1))))
-    atr = pd.Series(tr).rolling(16).mean().bfill().values
+    atr = pd.Series(tr).rolling(16).mean().values  # no bfill (F-17): warmup bars dropped by finite guard
 
     trades_r: List[float] = []
     in_pos = False
@@ -376,19 +376,25 @@ def _eval_turn_of_month(df: pd.DataFrame, params: Dict[str, Any]) -> List[float]
     last_date_traded = None
     last_month_traded = -1
 
+    direction = str(params.get("direction", "LONG")).upper()
+    is_short = direction == "SHORT"
+
     for i in range(20, n - 1):
         if in_pos:
             bars_held = i - entry_idx
-            if l[i] <= sl_p:
+            sl_hit = (h[i] >= sl_p) if is_short else (l[i] <= sl_p)
+            tp_hit = (l[i] <= tp_p) if is_short else (h[i] >= tp_p)
+            if sl_hit:
                 trades_r.append(-1.0)
                 in_pos = False
                 continue
-            if h[i] >= tp_p:
+            if tp_hit:
                 trades_r.append(target_rr)
                 in_pos = False
                 continue
             if bars_held >= max_holding_bars:
-                realized = float((c[i] - entry_p) / r_dist) if r_dist > 0 else 0.0
+                move = (entry_p - c[i]) if is_short else (c[i] - entry_p)
+                realized = float(move / r_dist) if r_dist > 0 else 0.0
                 trades_r.append(round(realized, 4))
                 in_pos = False
                 continue
@@ -402,11 +408,15 @@ def _eval_turn_of_month(df: pd.DataFrame, params: Dict[str, Any]) -> List[float]
             else:
                 can_enter = in_tom_window and timing_trigger and (dates[i] != last_date_traded)
 
-            if can_enter and i + 1 < n:
+            if can_enter and i + 1 < n and np.isfinite(atr[i]):
                 entry_p = o[i + 1]
                 r_dist = max(1e-6, atr[i] * sl_atr_mult)
-                sl_p = entry_p - r_dist
-                tp_p = entry_p + target_rr * r_dist
+                if is_short:
+                    sl_p = entry_p + r_dist
+                    tp_p = entry_p - target_rr * r_dist
+                else:
+                    sl_p = entry_p - r_dist
+                    tp_p = entry_p + target_rr * r_dist
                 in_pos = True
                 entry_idx = i + 1
                 last_date_traded = dates[i]

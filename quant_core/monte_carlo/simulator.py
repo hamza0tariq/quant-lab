@@ -21,6 +21,7 @@ from typing import Dict, Any, List, Union
 import numpy as np
 import pandas as pd
 from ..metrics.tail_risk import TailRiskMetrics
+from ..quant_constants import SEED
 
 
 class MonteCarlo7DEngine:
@@ -33,12 +34,14 @@ class MonteCarlo7DEngine:
         risk_per_trade_pct: float = 0.50,
         daily_dd_limit_pct: float = 3.0,
         max_dd_limit_pct: float = 5.0,
+        seed: int = SEED,
     ):
         self.pnls_r = np.asarray(trade_pnls_r, dtype=float)
         self.account_size = account_size
         self.risk_pct = risk_per_trade_pct
         self.daily_dd_limit = daily_dd_limit_pct
         self.max_dd_limit = max_dd_limit_pct
+        self.seed = seed
 
     def run_simulations(self, n_simulations: int = 10000) -> Dict[str, Any]:
         """Runs 10,000 Monte Carlo paths across 7 dimensions."""
@@ -48,6 +51,7 @@ class MonteCarlo7DEngine:
                 "certified": False,
             }
 
+        rng = np.random.default_rng(self.seed)
         n_trades = len(self.pnls_r)
         all_max_dds: List[float] = []
         all_daily_dds: List[float] = []
@@ -58,7 +62,7 @@ class MonteCarlo7DEngine:
 
         # Dimension 1: Trade-Order Reshuffling
         for _ in range(paths_per_dim):
-            shuffled = np.random.permutation(self.pnls_r)
+            shuffled = rng.permutation(self.pnls_r)
             m_dd, d_dd, ret = self._evaluate_path(shuffled)
             all_max_dds.append(m_dd)
             all_daily_dds.append(d_dd)
@@ -70,7 +74,7 @@ class MonteCarlo7DEngine:
         for _ in range(paths_per_dim):
             sampled_blocks = []
             for _ in range(n_blocks):
-                idx = np.random.randint(0, max(1, n_trades - block_size))
+                idx = rng.integers(0, max(1, n_trades - block_size))
                 sampled_blocks.extend(self.pnls_r[idx : idx + block_size])
             m_dd, d_dd, ret = self._evaluate_path(np.array(sampled_blocks[:n_trades]))
             all_max_dds.append(m_dd)
@@ -79,7 +83,7 @@ class MonteCarlo7DEngine:
 
         # Dimension 3: Return Distribution Resampling (+-20% variance)
         for _ in range(paths_per_dim):
-            noise = np.random.normal(1.0, 0.20, size=n_trades)
+            noise = rng.normal(1.0, 0.20, size=n_trades)
             perturbed = self.pnls_r * noise
             m_dd, d_dd, ret = self._evaluate_path(perturbed)
             all_max_dds.append(m_dd)
@@ -93,7 +97,7 @@ class MonteCarlo7DEngine:
             winners_idx = np.where(p_perturbed > 0)[0]
             if len(winners_idx) > 0:
                 flip_count = max(1, int(len(winners_idx) * 0.05))
-                flipped = np.random.choice(winners_idx, size=flip_count, replace=False)
+                flipped = rng.choice(winners_idx, size=flip_count, replace=False)
                 p_perturbed[flipped] = -0.5
             m_dd, d_dd, ret = self._evaluate_path(p_perturbed)
             all_max_dds.append(m_dd)
@@ -102,7 +106,7 @@ class MonteCarlo7DEngine:
 
         # Dimension 5: Execution Friction & Negative Slippage Stress
         for _ in range(paths_per_dim):
-            slip_penalty = np.random.uniform(0.05, 0.15, size=n_trades)
+            slip_penalty = rng.uniform(0.05, 0.15, size=n_trades)
             slipped = self.pnls_r - slip_penalty
             m_dd, d_dd, ret = self._evaluate_path(slipped)
             all_max_dds.append(m_dd)
@@ -116,9 +120,9 @@ class MonteCarlo7DEngine:
             # Artificially cluster 4 losses in a row
             if len(losses) >= 4 and len(wins) >= 4:
                 clustered = np.concatenate([losses[:4], wins, losses[4:]])
-                np.random.shuffle(clustered[4:])
+                rng.shuffle(clustered[4:])
             else:
-                clustered = np.random.permutation(self.pnls_r)
+                clustered = rng.permutation(self.pnls_r)
             m_dd, d_dd, ret = self._evaluate_path(clustered)
             all_max_dds.append(m_dd)
             all_daily_dds.append(d_dd)
@@ -128,7 +132,7 @@ class MonteCarlo7DEngine:
         remaining = n_simulations - len(all_max_dds)
         for _ in range(remaining):
             shocked = self.pnls_r.copy()
-            shock_idx = np.random.randint(0, n_trades)
+            shock_idx = rng.integers(0, n_trades)
             shocked[shock_idx] = -2.5  # 2.5R adverse gap shock
             m_dd, d_dd, ret = self._evaluate_path(shocked)
             all_max_dds.append(m_dd)
@@ -146,6 +150,7 @@ class MonteCarlo7DEngine:
         certified = prop_audit["hurdle_passed"] and (cvar_max["cvar"] <= self.max_dd_limit)
 
         return {
+            "seed": self.seed,
             "total_simulations": len(all_max_dds),
             "confidence_level": 0.999,
             "prop_firm_limits": {

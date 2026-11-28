@@ -31,13 +31,42 @@ class StrategySpec(BaseModel):
     archetype: str
     engine: str
     economic_premise: str
-    direction: str = "BOTH"  # "LONG", "SHORT", "BOTH"
+    direction: str = "BOTH"  # "LONG", "SHORT", "BOTH" (legacy field; see direction_mode)
     parameters: Dict[str, Any] = Field(default_factory=dict)
     candidate_sessions: List[str] = Field(default_factory=lambda: ["ALL_SESSIONS"])
     candidate_regime_filters: Dict[str, Any] = Field(default_factory=dict)
     sister_assets: List[str] = Field(default_factory=list)
     is_idiosyncratic: bool = False
     cost_model: Dict[str, Any] = Field(default_factory=dict)
+    # --- Plan v12 / section 41 first-class job-spec fields (backward-compatible) ---
+    target_rr: Optional[float] = None  # declared R geometry; ANY value accepted (no band constraint)
+    direction_mode: str = "both"  # "long" | "short" | "both" (per-direction reporting)
+    order_type: str = "market"  # "market" | "limit"
+    limit_tif_bars: int = 3  # maker limit time-in-force in bars (Mateo: 2-3)
+    sibling_instruments: List[str] = Field(default_factory=list)  # pre-declared sibling set (alias of sister_assets)
+
+    @property
+    def effective_direction(self) -> str:
+        """Normalized LONG/SHORT/BOTH from direction_mode, falling back to legacy direction."""
+        mode = str(self.direction_mode or "").strip().lower()
+        if mode in ("long", "short", "both"):
+            return mode.upper()
+        return str(self.direction or "BOTH").upper()
+
+    @property
+    def effective_target_rr(self) -> Optional[float]:
+        """Declared target R: explicit field wins, else parameters risk_reward_ratio/target_rr."""
+        if self.target_rr is not None:
+            return float(self.target_rr)
+        for key in ("target_rr", "risk_reward_ratio"):
+            if key in self.parameters:
+                return float(self.parameters[key])
+        return None
+
+    @property
+    def effective_siblings(self) -> List[str]:
+        """Sibling set: sibling_instruments wins, else legacy sister_assets."""
+        return list(self.sibling_instruments) if self.sibling_instruments else list(self.sister_assets)
 
 
 def parse_candidate_content(content: str, fallback_id: str = "STRAT_UNKNOWN") -> StrategySpec:
@@ -258,9 +287,33 @@ def build_vectorized_evaluator(spec: StrategySpec) -> Callable[[pd.DataFrame, Di
     elif engine in ["wavy_base", "afzal_wavy_base", "wavy_base_contraction"]:
         from quant_core.validation.strategy_dispatch import _eval_afzal_wavy_base
         return _eval_afzal_wavy_base
-    else:
-        # Default fallback to opening range breakout
+    elif engine in ["chianti_overnight_trisection"]:
+        from quant_core.validation.strategy_dispatch import _eval_chianti_overnight_trisection
+        return _eval_chianti_overnight_trisection
+    elif engine in ["silfrain_bollinger_reversal"]:
+        from quant_core.validation.strategy_dispatch import _eval_silfrain_bollinger_reversal
+        return _eval_silfrain_bollinger_reversal
+    elif engine in ["calendar_anomaly"]:
+        from quant_core.validation.strategy_dispatch import _eval_calendar_anomaly
+        return _eval_calendar_anomaly
+    elif engine in ["nr4_compression"]:
+        from quant_core.validation.strategy_dispatch import _eval_nr4_compression
+        return _eval_nr4_compression
+    elif engine in ["supertrend_pullback"]:
+        from quant_core.validation.strategy_dispatch import _eval_supertrend_pullback
+        return _eval_supertrend_pullback
+    elif engine in ["donchian_trend"]:
+        from quant_core.validation.strategy_dispatch import _eval_donchian_trend
+        return _eval_donchian_trend
+    elif engine in ["asian_sweep"]:
+        from quant_core.validation.strategy_dispatch import _eval_asian_sweep
+        return _eval_asian_sweep
+    elif engine in ["opening_range_breakout"]:
         return _eval_opening_range_breakout
+    else:
+        # Fail-closed (§21): an unknown engine must never silently evaluate
+        # with a different strategy's rules.
+        raise ValueError(f"Unknown engine {engine!r}: no evaluator registered")
 
 
 # =====================================================================
@@ -308,7 +361,8 @@ def _eval_daily_ib_m15_retest(df: pd.DataFrame, params: Dict[str, Any]) -> List[
     d1_loaded = False
     d1_map = {}
     
-    clean_dir = r"C:\Users\Hamza\Desktop\Quant Lab Upgraded\data\cleaned"
+    _lab_root = Path(os.environ.get("QUANT_LAB_ROOT", Path(__file__).resolve().parents[2]))
+    clean_dir = str(_lab_root / "data" / "cleaned")
     cand_paths = [
         os.path.join(clean_dir, f"{symbol}_D1_2022_2026.parquet"),
         os.path.join(clean_dir, f"{symbol}_D1_2011_2026.parquet"),
@@ -1228,8 +1282,9 @@ def _eval_pdh_breakout_momentum(df: pd.DataFrame, params: Dict[str, Any]) -> Lis
     midpoint = (pdh + pdl) / 2.0
 
     tr = np.maximum(h - l, np.abs(h - pd.Series(c).shift(1).values))
-    atr = pd.Series(tr).rolling(14).mean().bfill().values
-    atr_sma = pd.Series(atr).rolling(50).mean().bfill().values if use_volatility_gate else None
+    # No bfill: warmup bars stay NaN and are dropped by finite guards at entry (F-17).
+    atr = pd.Series(tr).rolling(14).mean().values
+    atr_sma = pd.Series(atr).rolling(50).mean().values if use_volatility_gate else None
 
     return_trade_records = bool(params.get("return_trade_records", False))
     trades_r: List[float] = []
@@ -1309,7 +1364,9 @@ def _eval_pdh_breakout_momentum(df: pd.DataFrame, params: Dict[str, Any]) -> Lis
                     continue
 
         if not in_pos and eval_mask[i]:
-            if use_volatility_gate and atr_sma is not None and atr[i - 1] < atr_sma[i - 1]:
+            if not np.isfinite(atr[i]):
+                continue  # ATR warmup bar dropped (F-17)
+            if use_volatility_gate and atr_sma is not None and (not np.isfinite(atr_sma[i - 1]) or atr[i - 1] < atr_sma[i - 1]):
                 continue
             if use_session:
                 if not (session_window[0] <= hours[i] <= session_window[1]):
@@ -1409,7 +1466,7 @@ def _eval_session_expansion_breakout(df: pd.DataFrame, params: Dict[str, Any]) -
     return_trade_records = bool(params.get("return_trade_records", False))
 
     tr = np.maximum(h - l, np.abs(h - pd.Series(c).shift(1).values))
-    atr = pd.Series(tr).rolling(14).mean().bfill().values
+    atr = pd.Series(tr).rolling(14).mean().values  # no bfill (F-17): warmup bars dropped by finite guard
 
     use_macro_trend = bool(params.get("use_macro_trend", False))
     trend_ema_period = max(1, int(params.get("trend_ema_period", 50)))
@@ -1417,7 +1474,7 @@ def _eval_session_expansion_breakout(df: pd.DataFrame, params: Dict[str, Any]) -
 
     require_asian_compression = bool(params.get("require_asian_compression", False))
     asian_compression_pct = float(params.get("asian_compression_pct", 0.65))
-    daily_tr = pd.Series(tr).rolling(96).sum().rolling(14).mean().bfill().values if require_asian_compression else None
+    daily_tr = pd.Series(tr).rolling(96).sum().rolling(14).mean().values if require_asian_compression else None  # no bfill (F-17)
 
     trades_r: List[float] = []
     trade_records: List[Dict[str, Any]] = []
@@ -1490,6 +1547,8 @@ def _eval_session_expansion_breakout(df: pd.DataFrame, params: Dict[str, Any]) -
         # Entry logic inside session window (e.g. 08:00 to 12:00 UTC)
         if not in_pos and not traded_today and asian_formed and eval_mask[i]:
             if session_window[0] <= hours[i] <= session_window[1]:
+                if not np.isfinite(atr[i]):
+                    continue  # ATR warmup bar dropped (F-17)
                 bar_range = h[i] - l[i]
                 is_expanding = (bar_range >= atr_mult * atr[i]) if atr_mult > 0 else True
                 asian_rng = asian_h - asian_l
@@ -1497,8 +1556,8 @@ def _eval_session_expansion_breakout(df: pd.DataFrame, params: Dict[str, Any]) -
 
                 if is_expanding and asian_rng > (atr[i] * 0.5):
                     if require_asian_compression and daily_tr is not None:
-                        if asian_rng > (asian_compression_pct * daily_tr[i]):
-                            continue
+                        if not np.isfinite(daily_tr[i]) or asian_rng > (asian_compression_pct * daily_tr[i]):
+                            continue  # warmup bar dropped when daily_tr not yet valid (F-17)
 
                     # Bullish breakout above Asian High
                     if dir_mode in ["LONG", "BOTH"] and c[i] > asian_h and c[i - 1] <= asian_h:

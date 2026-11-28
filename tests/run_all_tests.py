@@ -158,20 +158,34 @@ class Test04QuantCoreSubsystem(unittest.TestCase):
     """Verifies Quant Core modules."""
 
     def test_anti_overfitting_engine(self):
+        # Honest inputs only (F-5/F-10): measured Sharpe from the trades,
+        # real neighbourhood scores, cross-trial Sharpes for Var[SR].
+        # Missing inputs must yield UNKNOWN/fail, never fabricated passes.
         from quant_core.validation.anti_overfitting import AntiOverfittingEngine
         import numpy as np
-        np.random.seed(42)
-        trades = list(np.random.normal(0.005, 0.015, 200))
+        rng = np.random.default_rng(20261027)
+        trades = list(rng.normal(0.10, 1.0, 200))
         engine = AntiOverfittingEngine()
         audit = engine.audit_overfitting(
             oos_trades=trades,
-            observed_oos_sharpe=1.6,
+            observed_oos_sharpe=None,  # measured inside from trades
             num_trials_tested=8,
-            optimal_score=1.4
+            optimal_score=0.12,
+            neighborhood_scores=[0.11, 0.115, 0.105, 0.12],
+            trial_sharpes=[0.05, 0.08, 0.02, 0.11, 0.07, 0.09, 0.04, 0.10],
         )
         self.assertIn("deflated_sharpe_ratio", audit)
         self.assertIn("passed_overfit_certification", audit)
-        self.assertGreaterEqual(audit["deflated_sharpe_ratio"], 0.90)
+        self.assertIsNotNone(audit["deflated_sharpe_ratio"])
+        # Without cross-trial variance the DSR is UNKNOWN -> audit fails closed
+        audit_unknown = engine.audit_overfitting(
+            oos_trades=trades,
+            num_trials_tested=8,
+            optimal_score=0.12,
+            neighborhood_scores=[0.11, 0.115, 0.105, 0.12],
+        )
+        self.assertIsNone(audit_unknown["deflated_sharpe_ratio"])
+        self.assertFalse(audit_unknown["passed_overfit_certification"])
 
     def test_adaptive_wfo_runner_init(self):
         from quant_core.validation.adaptive_wfo import AdaptiveValidationRunner

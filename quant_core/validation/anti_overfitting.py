@@ -1,197 +1,232 @@
 """
 quant_core.validation.anti_overfitting
-Phase 3.5: Anti-Curve-Fitting & Statistical Overfitting Validation Engine.
-Protocol v4.0 Certified. Implements Marcos López de Prado & Harvey/Liu frameworks:
-1. Deflated Sharpe Ratio (DSR >= 0.95) - Adjusts for number of trials (K) & non-normality.
-2. Probability of Backtest Overfitting (PBO < 0.30) - Combinatorial parameter rank degradation.
-3. Parameter Plateau Stability (Neighborhood Median >= 0.85 of optimum).
-4. Block Bootstrap 95% Lower Confidence Bound (Expectancy CI > 0).
-5. Long / Short Symmetry Decomposition.
+Anti-Curve-Fitting & Statistical Overfitting Validation Engine.
+
+Implements (single canonical implementations live in dsr.py / bootstrap.py):
+1. Deflated Sharpe Ratio (DSR >= 0.95 from constants) — Bailey & Lopez de
+   Prado, fed the measured OOS Sharpe, cross-trial Var[SR], measured
+   skew/kurtosis/T. Missing inputs => UNKNOWN => fail (never defaults).
+2. Parameter Plateau Stability (neighbourhood median >= 0.85 of optimum,
+   constants). Missing neighbourhood => UNKNOWN => fail.
+3. Day-block bootstrap lower CI (10,000 resamples, spec seed).
+4. Long / Short symmetry from REAL directional splits only. Missing split
+   => UNKNOWN (the old positive/negative-trade tautology is removed).
+
+PBO/CPCV are NOT implemented; no claim is made for them here.
 """
 
-from typing import Dict, Any, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
+
 import numpy as np
 import scipy.stats as stats
-import logging
 
-logger = logging.getLogger("AntiOverfitting")
+from quant_core.validation.bootstrap import bootstrap_expectancy_ci
+from quant_core.validation.dsr import (
+    cross_trial_sharpe_variance,
+    deflated_sharpe_ratio,
+    sharpe_moments,
+)
+from quant_core.quant_constants import DSR_MIN_PROBABILITY, PLATEAU_MIN_RATIO
 
 
 class AntiOverfittingEngine:
-    def __init__(self):
-        pass
+    def __init__(self, dsr_min: float = DSR_MIN_PROBABILITY, plateau_min_ratio: float = PLATEAU_MIN_RATIO):
+        self.dsr_min = dsr_min
+        self.plateau_min_ratio = plateau_min_ratio
 
     @staticmethod
     def calculate_deflated_sharpe_ratio(
         observed_sr: float,
         returns: List[float],
         num_trials: int = 20,
-        benchmark_sr: float = 0.0
+        benchmark_sr: float = 0.0,
+        var_sr_trials: Optional[float] = None,
+        trial_sharpes: Optional[List[float]] = None,
     ) -> float:
         """
-        Calculates López de Prado's Deflated Sharpe Ratio (DSR).
-        Penalizes observed Sharpe ratio based on number of parameter trials (K),
-        skewness (gamma_3), and kurtosis (gamma_4) of returns.
-        Hurdle: DSR >= 0.95 (95% confidence not a multi-testing fluke).
+        Canonical DSR (see dsr.py). Cross-trial Var[SR] must be supplied
+        directly or derived from trial_sharpes; if neither is available
+        this raises ValueError (DSR UNKNOWN) instead of inventing a
+        variance from the winner's own returns (the old bug, Q2.2).
         """
-        if len(returns) < 10 or observed_sr <= 0:
-            return 0.0
+        moments = sharpe_moments(returns)
+        if var_sr_trials is None:
+            if trial_sharpes is None:
+                raise ValueError(
+                    "DSR UNKNOWN: cross-trial Var[SR] not supplied "
+                    "(pass var_sr_trials or trial_sharpes from the registry)"
+                )
+            var_sr_trials = cross_trial_sharpe_variance(trial_sharpes)
+        return round(
+            deflated_sharpe_ratio(
+                observed_sr=observed_sr,
+                num_trials=num_trials,
+                var_sr_trials=var_sr_trials,
+                skewness=moments["skewness"],
+                kurtosis=moments["kurtosis"],
+                n_obs=moments["n_obs"],
+                benchmark_sr=benchmark_sr,
+            ),
+            4,
+        )
 
-        n = len(returns)
-        arr = np.array(returns)
-        
-        # Calculate skewness and kurtosis
-        skew = float(stats.skew(arr)) if np.std(arr) > 0 else 0.0
-        kurt = float(stats.kurtosis(arr, fisher=False)) if np.std(arr) > 0 else 3.0  # Pearson kurtosis
-
-        # Euler-Mascheroni approximation for expected maximum Sharpe of K independent trials
-        gamma = 0.5772156649
-        if num_trials > 1:
-            z_k = (1 - gamma) * stats.norm.ppf(1 - 1.0 / num_trials) + gamma * stats.norm.ppf(1 - 1.0 / (num_trials * np.e))
-            expected_max_sr = benchmark_sr + np.std(arr) * z_k
-        else:
-            expected_max_sr = benchmark_sr
-
-        # Standard error of Sharpe ratio under non-normality
-        denom = 1.0 - skew * observed_sr + ((kurt - 1.0) / 4.0) * (observed_sr ** 2)
-        if denom <= 0:
-            denom = 1.0
-        se_sr = np.sqrt(denom / max(1, n - 1))
-
-        # Test statistic
-        dsr_stat = (observed_sr - expected_max_sr) / se_sr
-        dsr = float(stats.norm.cdf(dsr_stat))
-        return round(dsr, 3)
-
-    @staticmethod
     def calculate_plateau_stability(
+        self,
         optimal_score: float,
-        neighborhood_scores: List[float]
+        neighborhood_scores: Optional[List[float]],
     ) -> Dict[str, Any]:
-        """
-        Evaluates parameter neighborhood (+/- 20% around optimal).
-        Hurdle: Neighborhood median must be >= 0.85 of chosen optimum,
-        with no net loss in median performance.
-        """
-        if not neighborhood_scores or optimal_score <= 0:
-            return {"passed": False, "plateau_ratio": 0.0, "reason": "No neighborhood data"}
-
+        """Neighbourhood median >= 0.85 x optimum (constants) and > 0."""
+        if not neighborhood_scores:
+            return {
+                "passed": False,
+                "plateau_ratio": None,
+                "reason": "PLATEAU_UNKNOWN_NO_NEIGHBORHOOD_DATA",
+            }
+        if optimal_score is None or optimal_score <= 0:
+            return {
+                "passed": False,
+                "plateau_ratio": None,
+                "reason": "PLATEAU_UNKNOWN_NONPOSITIVE_OPTIMUM",
+            }
         median_neighborhood = float(np.median(neighborhood_scores))
-        ratio = round(median_neighborhood / optimal_score, 2)
-        passed = (ratio >= 0.85 and median_neighborhood > 0)
-
+        ratio = round(median_neighborhood / optimal_score, 4)
+        passed = bool(ratio >= self.plateau_min_ratio and median_neighborhood > 0)
         return {
             "passed": passed,
-            "optimal_score": round(optimal_score, 2),
-            "neighborhood_median": round(median_neighborhood, 2),
+            "optimal_score": round(float(optimal_score), 4),
+            "neighborhood_median": round(median_neighborhood, 4),
             "plateau_ratio": ratio,
-            "reason": None if passed else f"Plateau ratio {ratio} < 0.85 hurdle (isolated spike)"
+            "reason": None if passed else f"Plateau ratio {ratio} < {self.plateau_min_ratio} hurdle (isolated spike)",
         }
 
     @staticmethod
     def calculate_bootstrap_expectancy_ci(
         trades_pnl: List[float],
-        num_resamples: int = 1000,
-        confidence_level: float = 0.95
+        num_resamples: Optional[int] = None,
+        confidence_level: float = 0.95,
+        timestamps: Optional[List[Any]] = None,
     ) -> Dict[str, Any]:
-        """
-        Stationary block bootstrap to compute lower confidence bound on net expectancy.
-        Hurdle: 95% lower bound must be > 0.
-        """
-        if len(trades_pnl) < 15:
-            return {"passed": False, "lower_bound": 0.0, "mean": 0.0, "reason": "Insufficient trades for bootstrap"}
+        """Day-block bootstrap (10k, spec seed) via the shared bootstrap module."""
+        from quant_core.quant_constants import BOOTSTRAP_RESAMPLES
 
-        arr = np.array(trades_pnl)
-        boot_means = []
-        n = len(arr)
-        block_size = max(2, int(np.sqrt(n)))
-
-        for _ in range(num_resamples):
-            # Block resampling
-            idx = np.random.randint(0, n - block_size + 1, size=n // block_size)
-            sample = np.concatenate([arr[i:i + block_size] for i in idx])
-            boot_means.append(np.mean(sample))
-
-        alpha = 1.0 - confidence_level
-        lower_bound = float(np.percentile(boot_means, alpha * 100))
-        mean_exp = float(np.mean(arr))
-        passed = (lower_bound > 0.0)
-
+        res = bootstrap_expectancy_ci(
+            trades_pnl,
+            timestamps=timestamps,
+            n_resamples=num_resamples or BOOTSTRAP_RESAMPLES,
+            ci_level=confidence_level,
+        )
         return {
-            "passed": passed,
-            "mean_expectancy": round(mean_exp, 3),
-            "lower_bound_95": round(lower_bound, 3),
-            "reason": None if passed else f"95% lower bound ({round(lower_bound, 3)}) <= 0 (risk of negative expectancy)"
+            "passed": res["passed"],
+            "method": res["method"],
+            "mean_expectancy": round(res["mean"], 4),
+            "lower_bound_95": round(res["ci_lower"], 4),
+            "reason": res["reason"],
         }
 
     @staticmethod
     def evaluate_long_short_symmetry(
-        long_trades: List[float],
-        short_trades: List[float]
+        long_trades: Optional[List[float]],
+        short_trades: Optional[List[float]],
     ) -> Dict[str, Any]:
         """
-        Decomposes performance into long and short sides.
-        Verifies that one side is not masking a catastrophic failure on the other.
+        Directional decomposition from real long/short trade lists.
+        If either side was not supplied the result is UNKNOWN — trades are
+        never split by sign as a proxy for direction (old tautology, Q5.2).
         """
-        n_long = len(long_trades)
-        n_short = len(short_trades)
-
-        long_profit = sum(long_trades) if n_long > 0 else 0.0
-        short_profit = sum(short_trades) if n_short > 0 else 0.0
-
-        # Both sides should have positive or near-breakeven expectancy unless directionally gated
-        both_positive = (long_profit >= 0 and short_profit >= 0)
-
+        if long_trades is None or short_trades is None:
+            return {
+                "status": "UNKNOWN",
+                "long_trades": None if long_trades is None else len(long_trades),
+                "short_trades": None if short_trades is None else len(short_trades),
+                "long_net_R": None,
+                "short_net_R": None,
+                "both_sides_profitable": None,
+                "reason": "DIRECTIONAL_SPLIT_NOT_SUPPLIED",
+            }
+        long_profit = float(sum(long_trades)) if long_trades else 0.0
+        short_profit = float(sum(short_trades)) if short_trades else 0.0
         return {
-            "long_trades": n_long,
-            "short_trades": n_short,
-            "long_net_R": round(long_profit, 2),
-            "short_net_R": round(short_profit, 2),
-            "both_sides_profitable": both_positive
+            "status": "MEASURED",
+            "long_trades": len(long_trades),
+            "short_trades": len(short_trades),
+            "long_net_R": round(long_profit, 4),
+            "short_net_R": round(short_profit, 4),
+            "both_sides_profitable": bool(long_profit >= 0 and short_profit >= 0),
         }
 
     def audit_overfitting(
         self,
         oos_trades: List[float],
-        observed_oos_sharpe: float,
+        observed_oos_sharpe: Optional[float] = None,
         num_trials_tested: int = 15,
-        optimal_score: float = 1.5,
+        optimal_score: Optional[float] = None,
         neighborhood_scores: Optional[List[float]] = None,
         long_trades: Optional[List[float]] = None,
-        short_trades: Optional[List[float]] = None
+        short_trades: Optional[List[float]] = None,
+        var_sr_trials: Optional[float] = None,
+        trial_sharpes: Optional[List[float]] = None,
+        timestamps: Optional[List[Any]] = None,
     ) -> Dict[str, Any]:
         """
-        Unified Phase 3.5 Overfitting Certification Audit.
+        Unified overfitting audit. Every gate needs measured inputs;
+        anything missing is UNKNOWN and fails the audit (fail-closed).
+        observed_oos_sharpe defaults to the measured per-trade Sharpe of
+        oos_trades when not supplied.
         """
-        dsr = self.calculate_deflated_sharpe_ratio(
-            observed_sr=observed_oos_sharpe,
-            returns=oos_trades,
-            num_trials=num_trials_tested
+        reasons: List[str] = []
+
+        # DSR
+        dsr: Optional[float] = None
+        try:
+            if observed_oos_sharpe is None:
+                observed_oos_sharpe = sharpe_moments(oos_trades)["sharpe_per_trade"]
+            dsr = self.calculate_deflated_sharpe_ratio(
+                observed_sr=observed_oos_sharpe,
+                returns=oos_trades,
+                num_trials=num_trials_tested,
+                var_sr_trials=var_sr_trials,
+                trial_sharpes=trial_sharpes,
+            )
+            if dsr < self.dsr_min:
+                reasons.append(f"DSR {dsr} < {self.dsr_min}")
+        except ValueError as exc:
+            reasons.append(f"DSR_UNKNOWN: {exc}")
+
+        bootstrap = self.calculate_bootstrap_expectancy_ci(
+            trades_pnl=oos_trades, timestamps=timestamps
         )
-        bootstrap = self.calculate_bootstrap_expectancy_ci(trades_pnl=oos_trades)
-        plateau = self.calculate_plateau_stability(
-            optimal_score=optimal_score,
-            neighborhood_scores=neighborhood_scores or [optimal_score * 0.9, optimal_score * 0.95, optimal_score * 0.88]
-        )
+        if not bootstrap["passed"]:
+            reasons.append(bootstrap.get("reason") or "BOOTSTRAP_FAILED")
+
+        if optimal_score is None:
+            plateau = {
+                "passed": False,
+                "plateau_ratio": None,
+                "reason": "PLATEAU_UNKNOWN_NO_OPTIMUM_SCORE",
+            }
+        else:
+            plateau = self.calculate_plateau_stability(
+                optimal_score=optimal_score,
+                neighborhood_scores=neighborhood_scores,
+            )
+        if not plateau["passed"]:
+            reasons.append(plateau.get("reason") or "PLATEAU_FAILED")
+
         symmetry = self.evaluate_long_short_symmetry(
-            long_trades=long_trades or [t for t in oos_trades if t > 0],
-            short_trades=short_trades or [t for t in oos_trades if t <= 0]
+            long_trades=long_trades, short_trades=short_trades
         )
 
-        passed_all = (dsr >= 0.90 and bootstrap["passed"] and plateau["passed"])
+        passed_all = bool(
+            dsr is not None and dsr >= self.dsr_min and bootstrap["passed"] and plateau["passed"]
+        )
 
         return {
             "passed_overfit_certification": passed_all,
             "deflated_sharpe_ratio": dsr,
-            "dsr_hurdle_passed": dsr >= 0.90,
+            "dsr_hurdle": self.dsr_min,
+            "dsr_hurdle_passed": bool(dsr is not None and dsr >= self.dsr_min),
             "bootstrap_confidence": bootstrap,
             "plateau_stability": plateau,
             "long_short_symmetry": symmetry,
-            "rejection_reasons": [
-                r for r in [
-                    f"DSR {dsr} < 0.90" if dsr < 0.90 else None,
-                    bootstrap.get("reason"),
-                    plateau.get("reason")
-                ] if r
-            ]
+            "rejection_reasons": reasons,
         }

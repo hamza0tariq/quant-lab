@@ -135,6 +135,24 @@ class QuantLedgerDB:
             );
             """)
 
+            # Trial Evaluations: EVERY look counts toward honest K (F-8/Q2.4).
+            # Unlike `trials` (distinct configurations, deduplicated), each
+            # grid evaluation / fold selection / variant run appends a row.
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS trial_evaluations (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                family_id TEXT NOT NULL,
+                descriptor_hash TEXT NOT NULL,
+                param_vector TEXT NOT NULL,
+                gate_config TEXT NOT NULL,
+                fold_id TEXT NOT NULL,
+                sharpe TEXT NOT NULL,
+                created_utc TEXT NOT NULL,
+                prev_hash TEXT NOT NULL,
+                row_hash TEXT NOT NULL
+            );
+            """)
+
             # Final Verdicts
             cursor.execute("""
             CREATE TABLE IF NOT EXISTS verdicts (
@@ -244,6 +262,157 @@ class QuantLedgerDB:
             conn.commit()
             return cursor.lastrowid, row_hash
 
+    def register_evaluation(
+        self,
+        family_id: str,
+        descriptor_hash: str,
+        param_vector: Dict,
+        gate_config: Optional[Dict] = None,
+        fold_id: str = "",
+        sharpe: Optional[float] = None,
+    ) -> Tuple[int, str]:
+        """
+        Append one evaluation look (grid cell, fold selection, variant).
+        Always appends — identical re-looks still count toward K.
+        sharpe: measured per-trade Sharpe of this evaluation, if computed
+        (feeds cross-trial Var[SR] for the DSR).
+        """
+        gate_config = gate_config or {}
+        # Non-finite Sharpe is not a measurement — store as absent so it can
+        # never poison cross-trial Var[SR] (F-10).
+        if sharpe is not None and not (sharpe == sharpe and abs(float(sharpe)) != float("inf")):
+            sharpe = None
+        sharpe_str = "" if sharpe is None else repr(float(sharpe))
+        with self._connection() as conn:
+            cursor = conn.cursor()
+            prev_hash = self._get_last_hash(cursor, "trial_evaluations")
+            created_utc = datetime.now(timezone.utc).isoformat()
+            params_str = json.dumps(param_vector, sort_keys=True)
+            gate_str = json.dumps(gate_config, sort_keys=True)
+            payload = f"{family_id}|{descriptor_hash}|{params_str}|{gate_str}|{fold_id}|{sharpe_str}|{created_utc}"
+            row_hash = self._compute_row_hash(prev_hash, payload)
+            cursor.execute("""
+            INSERT INTO trial_evaluations (family_id, descriptor_hash, param_vector, gate_config, fold_id, sharpe, created_utc, prev_hash, row_hash)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+            """, (family_id, descriptor_hash, params_str, gate_str, str(fold_id), sharpe_str, created_utc, prev_hash, row_hash))
+            conn.commit()
+            return cursor.lastrowid, row_hash
+
+    def get_family_k(self, family_id: str) -> int:
+        """
+        Honest family-scoped K for multiple-testing control: number of
+        registered evaluation looks in the family. Falls back to distinct
+        trial count when no evaluations were registered (legacy rows).
+        """
+        with self._connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT COUNT(*) FROM trial_evaluations WHERE family_id = ?;", (family_id,))
+            n_eval = cursor.fetchone()[0]
+            if n_eval > 0:
+                return int(n_eval)
+            cursor.execute("SELECT COUNT(*) FROM trials WHERE family_id = ?;", (family_id,))
+            return int(cursor.fetchone()[0])
+
+    def get_family_trial_sharpes(self, family_id: str) -> List[float]:
+        """Measured per-evaluation Sharpes in a family (for cross-trial Var[SR])."""
+        with self._connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT sharpe FROM trial_evaluations WHERE family_id = ? AND sharpe != '';",
+                (family_id,),
+            )
+            out = []
+            for (s,) in cursor.fetchall():
+                try:
+                    out.append(float(s))
+                except (TypeError, ValueError):
+                    continue
+            return out
+
+    # --- Vault governance (F-9) ---
+    def ensure_epoch(self, epoch_id: str, start_date: str, end_date: str, test_budget: int, status: str = "sealed") -> None:
+        with self._connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT id FROM epochs WHERE epoch_id = ?;", (epoch_id,))
+            if cursor.fetchone():
+                return
+            prev_hash = self._get_last_hash(cursor, "epochs")
+            payload = f"{epoch_id}|{start_date}|{end_date}|{test_budget}|0|{status}"
+            row_hash = self._compute_row_hash(prev_hash, payload)
+            cursor.execute("""
+            INSERT INTO epochs (epoch_id, start_date, end_date, test_budget, tests_consumed, status, prev_hash, row_hash)
+            VALUES (?, ?, ?, ?, 0, ?, ?, ?);
+            """, (epoch_id, start_date, end_date, int(test_budget), status, prev_hash, row_hash))
+            conn.commit()
+
+    def get_epoch(self, epoch_id: str) -> Optional[Dict[str, Any]]:
+        with self._connection() as conn:
+            conn.row_factory = sqlite3.Row
+            cursor = conn.cursor()
+            cursor.execute("SELECT * FROM epochs WHERE epoch_id = ?;", (epoch_id,))
+            row = cursor.fetchone()
+            return dict(row) if row else None
+
+    def count_vault_accesses(self, epoch_id: str) -> int:
+        """Count VAULT_STARTED accesses (each consumes one budget unit)."""
+        with self._connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT COUNT(*) FROM vault_accesses WHERE epoch_id = ? AND status = 'VAULT_STARTED';",
+                (epoch_id,),
+            )
+            return int(cursor.fetchone()[0])
+
+    def consume_vault_budget(self, epoch_id: str) -> int:
+        """Increment tests_consumed for an epoch; returns the new count."""
+        with self._connection() as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                "UPDATE epochs SET tests_consumed = tests_consumed + 1 WHERE epoch_id = ?;",
+                (epoch_id,),
+            )
+            conn.commit()
+            cursor.execute("SELECT tests_consumed FROM epochs WHERE epoch_id = ?;", (epoch_id,))
+            row = cursor.fetchone()
+            return int(row[0]) if row else 0
+
+    def has_vault_access(self, descriptor_hash: str, epoch_id: Optional[str] = None) -> bool:
+        """No-reuse check: has this exact candidate already touched the vault?"""
+        with self._connection() as conn:
+            cursor = conn.cursor()
+            if epoch_id:
+                cursor.execute(
+                    "SELECT COUNT(*) FROM vault_accesses WHERE descriptor_hash = ? AND epoch_id = ? AND status = 'VAULT_STARTED';",
+                    (descriptor_hash, epoch_id),
+                )
+            else:
+                cursor.execute(
+                    "SELECT COUNT(*) FROM vault_accesses WHERE descriptor_hash = ? AND status = 'VAULT_STARTED';",
+                    (descriptor_hash,),
+                )
+            return int(cursor.fetchone()[0]) > 0
+
+    def family_has_vault_access(self, family_id: str, epoch_id: Optional[str] = None) -> bool:
+        """
+        Lineage block: has any candidate in this family already touched
+        the vault? Joins vault_accesses to trials on descriptor_hash.
+        """
+        with self._connection() as conn:
+            cursor = conn.cursor()
+            if epoch_id:
+                cursor.execute("""
+                SELECT COUNT(*) FROM vault_accesses v
+                JOIN trials t ON t.descriptor_hash = v.descriptor_hash
+                WHERE t.family_id = ? AND v.epoch_id = ? AND v.status = 'VAULT_STARTED';
+                """, (family_id, epoch_id))
+            else:
+                cursor.execute("""
+                SELECT COUNT(*) FROM vault_accesses v
+                JOIN trials t ON t.descriptor_hash = v.descriptor_hash
+                WHERE t.family_id = ? AND v.status = 'VAULT_STARTED';
+                """, (family_id,))
+            return int(cursor.fetchone()[0]) > 0
+
     def get_total_trials(self, family_id: Optional[str] = None) -> int:
         with self._connection() as conn:
             cursor = conn.cursor()
@@ -313,3 +482,17 @@ class QuantLedgerDB:
             vault_acc = [dict(r) for r in cursor.fetchall()]
             with open(os.path.join(output_dir, "vault_access_ledger.json"), "w", encoding="utf-8") as f:
                 json.dump(vault_acc, f, indent=2)
+
+            # Export ALL tables (audit P17/F-16: 2-of-6 export could not
+            # survive losing the VM).
+            for table, fname in [
+                ("epochs", "epoch_ledger.json"),
+                ("families", "family_ledger.json"),
+                ("stage_results", "stage_result_ledger.json"),
+                ("trial_evaluations", "trial_evaluation_ledger.json"),
+                ("verdicts", "verdict_ledger.json"),
+            ]:
+                cursor.execute(f"SELECT * FROM {table} ORDER BY id ASC;")
+                rows = [dict(r) for r in cursor.fetchall()]
+                with open(os.path.join(output_dir, fname), "w", encoding="utf-8") as f:
+                    json.dump(rows, f, indent=2)

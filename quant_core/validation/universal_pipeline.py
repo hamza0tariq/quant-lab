@@ -29,11 +29,19 @@ from typing import Dict, Any, List, Optional, Union, Callable, Tuple
 import numpy as np
 import pandas as pd
 
-LAB_ROOT = Path(r"C:\Users\Hamza\Desktop\Quant Lab Upgraded")
+LAB_ROOT = Path(os.environ.get("QUANT_LAB_ROOT", Path(__file__).resolve().parents[2]))
 if str(LAB_ROOT) not in sys.path:
     sys.path.insert(0, str(LAB_ROOT))
 
-from quant_core.data.loader import DataLoader, SPREAD_LOOKUP, COMMISSION_RATE
+from quant_core.data.loader import DataLoader, SPREAD_LOOKUP
+from quant_core.data.embargo import PurgeEmbargo
+from quant_core.data.splitters import WFOPeriodSplitter
+from quant_core.friction.costs import cost_per_trade_r as _friction_cost_r, per_bar_spread_p75
+from quant_core.friction.latency_engine import LatencySlippageEngine
+from quant_core.friction.spread_model import SpreadDistributionModel
+from quant_core.validation.dsr import cross_trial_sharpe_variance, deflated_sharpe_ratio, sharpe_moments
+from quant_core.validation.job_spec import JobSpec
+from quant_core.quant_constants import DSR_MIN_PROBABILITY, PLATEAU_MIN_RATIO, PLATEAU_NEIGHBORHOOD
 from quant_core.ledger.ledger_db import QuantLedgerDB
 from quant_core.validation.intake_validator import (
     StrategyDescriptorValidator,
@@ -69,38 +77,34 @@ class UniversalValidationPipeline:
                 prov = json.load(f)
                 self.commit_hash = prov.get("quant_core_tree_sha256", "GENESIS")[:16]
 
-    def _resolve_cost_per_trade_r(self, symbol: str, df: pd.DataFrame, sl_atr_mult: float = 2.0) -> float:
-        """Calculates realistic transaction cost in R-multiples."""
+    def _cost_details(self, symbol: str, df: pd.DataFrame, sl_atr_mult: float = 2.0, latency_ms: int = 250) -> Dict[str, Any]:
+        """
+        Measured per-trade friction (F-12): per-bar spread P75 (static
+        table only as labelled fallback), single commission schedule,
+        latency slippage at 250ms, median ATR of the SUPPLIED frame
+        (fold-local in Stage 4 — never end-of-sample), no clamping.
+        """
         sym = DataLoader.resolve_symbol_alias(symbol)
-        spread_pts = SPREAD_LOOKUP.get(sym, 1.0)
-        close_price = df["close"].iloc[-1] if not df.empty else 1000.0
-
-        # Estimate ATR for R-multiple conversion
+        spread_pts = per_bar_spread_p75(df)
+        spread_source = "per_bar_spread_column"
+        if spread_pts is None:
+            spread_pts = SpreadDistributionModel.sample_spread(sym, "p75")
+            spread_source = "static_table_fallback"
+        close_price = float(df["close"].median()) if not df.empty else 1000.0
         tr = np.maximum(df["high"] - df["low"], np.abs(df["high"] - df["close"].shift(1)))
-        atr = float(tr.tail(100).mean()) if len(tr) > 100 else (close_price * 0.01)
+        atr = float(tr.median()) if len(tr) > 0 else (close_price * 0.01)
         if atr <= 0:
             atr = close_price * 0.01
-
-        # R risk distance = sl_atr_mult * ATR
         r_dist_pts = max(1e-6, atr * max(0.5, sl_atr_mult))
+        details = _friction_cost_r(sym, close_price, r_dist_pts, spread_pts, latency_ms=latency_ms)
+        details["spread_source"] = spread_source
+        details["atr_median"] = atr
+        details["risk_distance_price"] = r_dist_pts
+        return details
 
-        # Asset-specific commission model (Section 5.1 Protocol v5.0):
-        # - Crypto: exchange fee tiers (0.04% of price)
-        # - FX: ~ $6/lot round turn = 0.00006 * price
-        # - CFD Indices / Metals: spread-only prop model (0% commission)
-        is_crypto = sym in ["BTCUSD", "ETHUSD"]
-        is_fx = sym in ["EURUSD", "GBPUSD", "USDJPY", "GBPJPY", "AUDUSD", "USDCAD", "AUDCAD", "AUDJPY", "NZDUSD", "EURAUD", "EURJPY"]
-        if is_crypto:
-            commission_pts = close_price * COMMISSION_RATE
-        elif is_fx:
-            commission_pts = close_price * 0.00006
-        else:
-            commission_pts = 0.0
-
-        # Friction = Spread + Commission + Slippage buffer (0.5x spread)
-        total_friction_pts = spread_pts * 1.5 + commission_pts
-        cost_r = total_friction_pts / r_dist_pts
-        return max(0.01, min(0.15, cost_r))
+    def _resolve_cost_per_trade_r(self, symbol: str, df: pd.DataFrame, sl_atr_mult: float = 2.0) -> float:
+        """Per-trade cost in R (see _cost_details). Unclamped, measured."""
+        return float(self._cost_details(symbol, df, sl_atr_mult)["cost_r"])
 
     def load_strategy_from_file(self, file_path: str) -> Tuple[Dict[str, Any], Callable]:
         """Loads a Python edge strategy from a file or candidate markdown."""
@@ -249,6 +253,7 @@ class UniversalValidationPipeline:
         self._active_symbol = symbol
         self._active_tf = tf
         self._active_audit_log = descriptor.get("hypothesis_audit_log", [])
+        self._active_job_spec = JobSpec.from_descriptor(descriptor)
 
         logger.info(f"{'='*80}")
         logger.info(f"PROTOCOL v5.0 MECHANICAL VALIDATION: {strat_id} ({symbol} {tf})")
@@ -270,6 +275,8 @@ class UniversalValidationPipeline:
         except Exception:
             df_lab = DataLoader.load(symbol, tf, start_date=None, end_date="2025-12-31 23:59:59", allow_vault=False)
         data_report = DataIntegrityChecker.check_integrity(df_lab)
+        self._active_total_bars = data_report["total_bars"]
+        self._active_start_date = str(data_report["start_time"])
         logger.info(f"[STAGE 0] Data Integrity PASSED: {data_report['total_bars']} bars ({data_report['start_time']} to {data_report['end_time']})")
 
         # Feature shift test
@@ -323,15 +330,43 @@ class UniversalValidationPipeline:
 
         stage1_engine = RawBaselineEngine(min_trades=40 if tf in ["D1", "W1"] else 100)
         s1_result = stage1_engine.evaluate(np.array(raw_trades_R), costs_arr)
+        s1_result.metrics["cost_per_trade_r"] = round(float(cost_per_trade_r), 6)
+        s1_result.metrics["total_bars"] = getattr(self, "_active_total_bars", 0)
+        s1_result.metrics["job_spec"] = self._active_job_spec.to_dict()
 
-        # Compute Directional Breakdown (Long vs Short)
+        def _sharpe_pt(arr):
+            a = np.asarray(arr, dtype=float)
+            # Epsilon guard: near-zero-variance series (float noise) would
+            # otherwise register Sharpe ~1e15 and poison cross-trial Var[SR].
+            if len(a) < 2 or float(np.std(a, ddof=1)) <= 1e-9:
+                return None
+            return float(np.mean(a) / np.std(a, ddof=1))
+
+        # Every evaluation counts toward honest K (F-8).
+        self.ledger.register_evaluation(
+            family_id, desc_hash, dict(descriptor["parameters"]),
+            {"stage": "stage1_base"}, sharpe=_sharpe_pt(np.array(raw_trades_R) - cost_per_trade_r),
+        )
+
+        # Directional breakdown only for declared directions (section 41).
         p_long = dict(descriptor["parameters"])
         p_long["direction"] = "LONG"
         p_short = dict(descriptor["parameters"])
         p_short["direction"] = "SHORT"
+        declared_dirs = self._active_job_spec.directions()
 
-        trades_long = eval_func(df_lab, p_long)
-        trades_short = eval_func(df_lab, p_short)
+        trades_long = eval_func(df_lab, p_long) if "long" in declared_dirs else []
+        trades_short = eval_func(df_lab, p_short) if "short" in declared_dirs else []
+        if "long" in declared_dirs:
+            self.ledger.register_evaluation(
+                family_id, desc_hash, p_long, {"stage": "stage1_long"},
+                sharpe=_sharpe_pt(np.array(trades_long) - cost_per_trade_r) if trades_long else None,
+            )
+        if "short" in declared_dirs:
+            self.ledger.register_evaluation(
+                family_id, desc_hash, p_short, {"stage": "stage1_short"},
+                sharpe=_sharpe_pt(np.array(trades_short) - cost_per_trade_r) if trades_short else None,
+            )
 
         net_long = np.array(trades_long) - cost_per_trade_r
         net_short = np.array(trades_short) - cost_per_trade_r
@@ -346,6 +381,7 @@ class UniversalValidationPipeline:
 
         s1_result.metrics["directional_breakdown"] = {
             "long": {
+                "status": "MEASURED" if "long" in declared_dirs else "NOT_TESTED_DIRECTION_MODE",
                 "trades": len(trades_long),
                 "win_rate": round(float(np.mean(net_long > 0) * 100), 1) if len(net_long) > 0 else 0.0,
                 "mean_R": round(float(np.mean(net_long)), 4) if len(net_long) > 0 else 0.0,
@@ -353,6 +389,7 @@ class UniversalValidationPipeline:
                 "net_sum_R": round(float(np.sum(net_long)), 2) if len(net_long) > 0 else 0.0
             },
             "short": {
+                "status": "MEASURED" if "short" in declared_dirs else "NOT_TESTED_DIRECTION_MODE",
                 "trades": len(trades_short),
                 "win_rate": round(float(np.mean(net_short > 0) * 100), 1) if len(net_short) > 0 else 0.0,
                 "mean_R": round(float(np.mean(net_short)), 4) if len(net_short) > 0 else 0.0,
@@ -419,64 +456,174 @@ class UniversalValidationPipeline:
             return self._emit_terminal_verdict(desc_hash, family_id, strat_id, "REJECTED", s1_result.reason_codes, s1_result.metrics)
 
         # ----------------------------------------------------------------------
-        # STAGE 4: Adaptive Cross-Validation Topologies
+        # STAGE 4: Nested-Selection Walk-Forward (F-8) — headline annual
+        # expanding topology; per-fold parameter/filter selection INSIDE
+        # each training fold; purge = max(lookback, holding), embargo =
+        # holding; every grid evaluation registered toward family K.
         # ----------------------------------------------------------------------
         trades_per_year = total_trades / 4.0
         cv_engine = AdaptiveCVEngine()
         topology = cv_engine.select_topology(trades_per_year)
-        logger.info(f"[STAGE 4] Expected Trades/Yr = {trades_per_year:.1f} -> Auto-Selected Topology: {topology}")
+        logger.info(f"[STAGE 4] Expected Trades/Yr = {trades_per_year:.1f} -> Topology label: {topology} (headline folds: annual expanding)")
 
-        # Slicing into folds
-        df_lab["fold_period"] = df_lab["time"].dt.to_period("Q" if topology == "T1" else "2Q")
-        periods = sorted(df_lab["fold_period"].unique())
+        job_spec = self._active_job_spec
+        base_params = dict(descriptor["parameters"])
+        param_grid = job_spec.grid_or_default()
+
+        _lookback_keys = ("trend_ema_period", "ema_period", "lookback_bars", "lookback", "pdh_lookback_bars")
+        lookback_bars = 50
+        holding_bars = int(base_params.get("max_holding_bars", 48) or 48)
+        for _gp in param_grid:
+            for _k in _lookback_keys:
+                if _k in _gp:
+                    try:
+                        lookback_bars = max(lookback_bars, int(_gp[_k]))
+                    except (TypeError, ValueError):
+                        pass
+            if "max_holding_bars" in _gp:
+                try:
+                    holding_bars = max(holding_bars, int(_gp["max_holding_bars"]))
+                except (TypeError, ValueError):
+                    pass
+
+        def _pf(arr):
+            a = np.asarray(arr, dtype=float)
+            w = a[a > 0]
+            lo = a[a < 0]
+            if len(lo) > 0 and np.sum(lo) != 0:
+                return round(float(np.sum(w) / abs(np.sum(lo))), 2)
+            return 999.0 if len(w) > 0 else 0.0
+
+        def _sharpe_pt(arr):
+            a = np.asarray(arr, dtype=float)
+            # Epsilon guard: near-zero-variance series (float noise) would
+            # otherwise register Sharpe ~1e15 and poison cross-trial Var[SR].
+            if len(a) < 2 or float(np.std(a, ddof=1)) <= 1e-9:
+                return None
+            return float(np.mean(a) / np.std(a, ddof=1))
+
+        # Fold specs: annual expanding headline; period-sliding fallback
+        # when the data does not cover the annual windows.
+        fold_specs = []
+        for _f in WFOPeriodSplitter.get_annual_expanding_folds():
+            fold_specs.append({
+                "fold_id": _f.fold_id,
+                "train_start": pd.Timestamp(_f.train_start),
+                "train_end": pd.Timestamp(_f.train_end) + pd.Timedelta(days=1) - pd.Timedelta(seconds=1),
+                "test_start": pd.Timestamp(_f.test_start),
+                "test_end": pd.Timestamp(_f.test_end) + pd.Timedelta(days=1) - pd.Timedelta(seconds=1),
+            })
+        _usable = [fs for fs in fold_specs if ((df_lab["time"] >= fs["train_start"]) & (df_lab["time"] <= fs["train_end"])).any()
+                   and ((df_lab["time"] >= fs["test_start"]) & (df_lab["time"] <= fs["test_end"])).any()]
+        if len(_usable) < 2:
+            _periods = sorted(df_lab["time"].dt.to_period("Q" if topology == "T1" else "2Q").unique())
+            fold_specs = []
+            for _idx in range(len(_periods) - 2):
+                _ptr = _periods[_idx : _idx + 2]
+                _pte = _periods[_idx + 2]
+                fold_specs.append({
+                    "fold_id": _idx + 1,
+                    "train_start": _ptr[0].start_time,
+                    "train_end": _ptr[-1].end_time,
+                    "test_start": _pte.start_time,
+                    "test_end": _pte.end_time,
+                })
+        else:
+            fold_specs = _usable
 
         fold_results = []
         is_all, oos_all = [], []
+        last_grid_scores: List[float] = []
+        last_best_idx = 0
+        last_train_df = None
+        last_best_params = None
+        last_fold_cost_details = None
+        base_fold_oos_means: List[float] = []
+        selected_fold_oos_means: List[float] = []
+        base_fold_trades = 0
+        selected_fold_trades = 0
 
-        for idx in range(len(periods) - 2):
-            p_train = periods[idx : idx + 2]
-            p_test = periods[idx + 2]
+        for fs in fold_specs:
+            df_tr = df_lab[df_lab["time"] <= fs["train_end"]].copy()
+            df_tr["_eval_active"] = (df_tr["time"] >= fs["train_start"]) & (df_tr["time"] <= fs["train_end"])
+            df_te = df_lab[df_lab["time"] <= fs["test_end"]].copy()
+            df_te["_eval_active"] = (df_te["time"] >= fs["test_start"]) & (df_te["time"] <= fs["test_end"])
+            if not df_tr["_eval_active"].any() or not df_te["_eval_active"].any():
+                continue
+            df_tr, df_te = PurgeEmbargo.apply_purge_mask(
+                df_tr, df_te, lookback_bars=lookback_bars, holding_bars=holding_bars
+            )
 
-            # Folds with continuous indicator warmup (Protocol v5.0 zero-cold-start)
-            df_tr_slice = df_lab[df_lab["fold_period"].isin(p_train)]
-            df_te_slice = df_lab[df_lab["fold_period"] == p_test]
+            # Fold-local cost (train slice only; no end-of-sample ATR).
+            _tr_active = df_tr[df_tr["_eval_active"]]
+            fold_cost_details = self._cost_details(
+                symbol, _tr_active if not _tr_active.empty else df_tr,
+                sl_atr_mult=base_params.get("sl_atr_mult", 2.0),
+            )
+            fold_cost = float(fold_cost_details["cost_r"])
 
-            df_tr = df_lab[df_lab["fold_period"] <= p_train[-1]].copy()
-            df_tr["_eval_active"] = df_tr["fold_period"].isin(p_train)
+            # Nested selection: evaluate the whole grid on TRAIN only.
+            grid_scores: List[float] = []
+            best_idx, best_sharpe, best_net_tr = 0, None, np.array([])
+            for gi, gparams in enumerate(param_grid):
+                t_tr = eval_func(df_tr, gparams)
+                net_tr = np.array(t_tr, dtype=float) - fold_cost
+                s_pt = _sharpe_pt(net_tr)
+                grid_scores.append(float(s_pt) if s_pt is not None else float("-inf"))
+                self.ledger.register_evaluation(
+                    family_id, desc_hash, dict(gparams),
+                    {"stage": "stage4_grid", "topology": topology},
+                    fold_id=f"fold{fs['fold_id']}", sharpe=s_pt,
+                )
+                if len(net_tr) >= 10 and s_pt is not None and (best_sharpe is None or s_pt > best_sharpe):
+                    best_idx, best_sharpe, best_net_tr = gi, s_pt, net_tr
+            if best_sharpe is None:
+                best_idx = 0
+                best_net_tr = np.array(eval_func(df_tr, param_grid[0]), dtype=float) - fold_cost
+            best_params = param_grid[best_idx]
 
-            df_te = df_lab[df_lab["fold_period"] <= p_test].copy()
-            df_te["_eval_active"] = (df_te["fold_period"] == p_test)
+            t_te = eval_func(df_te, best_params)
+            net_te = np.array(t_te, dtype=float) - fold_cost
 
-            t_tr = eval_func(df_tr, descriptor["parameters"])
-            t_te = eval_func(df_te, descriptor["parameters"])
+            # Base-params comparison on the same test fold (filter-adoption
+            # diagnostic; registered as an evaluation look).
+            if best_params != base_params:
+                t_base = eval_func(df_te, base_params)
+                net_base = np.array(t_base, dtype=float) - fold_cost
+                self.ledger.register_evaluation(
+                    family_id, desc_hash, dict(base_params),
+                    {"stage": "stage4_base_compare", "topology": topology},
+                    fold_id=f"fold{fs['fold_id']}", sharpe=_sharpe_pt(net_base),
+                )
+                base_mean = float(np.mean(net_base)) if len(net_base) else 0.0
+                base_fold_trades += len(net_base)
+            else:
+                base_mean = float(np.mean(net_te)) if len(net_te) else 0.0
+                base_fold_trades += len(net_te)
+            base_fold_oos_means.append(base_mean)
+            selected_fold_oos_means.append(float(np.mean(net_te)) if len(net_te) else 0.0)
+            selected_fold_trades += len(net_te)
 
-            c_tr = np.full(len(t_tr), cost_per_trade_r)
-            c_te = np.full(len(t_te), cost_per_trade_r)
-
-            net_tr = np.array(t_tr) - c_tr
-            net_te = np.array(t_te) - c_te
-
-            is_all.extend(net_tr)
+            is_all.extend(best_net_tr)
             oos_all.extend(net_te)
-
-            tr_wins = net_tr[net_tr > 0]
-            tr_losses = net_tr[net_tr < 0]
-            tr_pf = round(float(np.sum(tr_wins) / abs(np.sum(tr_losses))), 2) if len(tr_losses) > 0 and np.sum(tr_losses) != 0 else (999.0 if len(tr_wins) > 0 else 0.0)
-
-            te_wins = net_te[net_te > 0]
-            te_losses = net_te[net_te < 0]
-            te_pf = round(float(np.sum(te_wins) / abs(np.sum(te_losses))), 2) if len(te_losses) > 0 and np.sum(te_losses) != 0 else (999.0 if len(te_wins) > 0 else 0.0)
+            last_grid_scores = grid_scores
+            last_best_idx = best_idx
+            last_train_df = df_tr
+            last_best_params = best_params
+            last_fold_cost_details = fold_cost_details
 
             fold_results.append({
-                "fold": idx + 1,
-                "train_dates": f"{df_tr_slice['time'].iloc[0].strftime('%Y-%m-%d')} to {df_tr_slice['time'].iloc[-1].strftime('%Y-%m-%d')}" if not df_tr_slice.empty else "N/A",
-                "test_dates": f"{df_te_slice['time'].iloc[0].strftime('%Y-%m-%d')} to {df_te_slice['time'].iloc[-1].strftime('%Y-%m-%d')}" if not df_te_slice.empty else "N/A",
-                "is_trades": len(net_tr),
+                "fold": fs["fold_id"],
+                "train_dates": f"{fs['train_start'].strftime('%Y-%m-%d')} to {fs['train_end'].strftime('%Y-%m-%d')}",
+                "test_dates": f"{fs['test_start'].strftime('%Y-%m-%d')} to {fs['test_end'].strftime('%Y-%m-%d')}",
+                "is_trades": len(best_net_tr),
                 "oos_trades": len(net_te),
-                "is_mean_R": round(float(np.mean(net_tr)), 4) if len(net_tr) > 0 else 0.0,
+                "is_mean_R": round(float(np.mean(best_net_tr)), 4) if len(best_net_tr) > 0 else 0.0,
                 "oos_mean_R": round(float(np.mean(net_te)), 4) if len(net_te) > 0 else 0.0,
-                "is_pf": tr_pf,
-                "oos_pf": te_pf
+                "is_pf": _pf(best_net_tr),
+                "oos_pf": _pf(net_te),
+                "best_params": best_params,
+                "grid_train_sharpes": [round(float(x), 4) if np.isfinite(x) else None for x in grid_scores],
             })
 
         cv_eval = cv_engine.evaluate_cv_results(topology, np.array(is_all), np.array(oos_all), fold_results)
@@ -485,28 +632,28 @@ class UniversalValidationPipeline:
         dd_oos = float(np.max(peak_oos - cum_oos)) if len(cum_oos) > 0 else 0.0
         cv_eval["oos_max_drawdown_r"] = round(dd_oos, 2)
         cv_eval["oos_max_drawdown_pct"] = round(dd_oos * 0.5, 2)
+        cv_eval["job_spec"] = job_spec.to_dict()
+        cv_eval["purge_bars"] = int(max(lookback_bars, holding_bars))
+        cv_eval["embargo_bars"] = int(holding_bars)
         logger.info(f"[STAGE 4] WFE={cv_eval['wfe']:.2f} | OOS PF={cv_eval['oos_pf']:.2f} | Fold Consistency={cv_eval['fold_consistency']*100:.1f}% | Max DD={dd_oos:.2f} R")
 
-        # Sister Asset Transferability (Protocol v5.0 Diagnostics)
-        from quant_core.validation.transferability import SisterAssetTransferTester
-        sister_assets = descriptor.get("sister_assets", [])
-        is_idiosyncratic = descriptor.get("is_idiosyncratic", False)
-        if not sister_assets and not is_idiosyncratic:
-            cluster_lookup = {
-                "USDJPY": ["GBPJPY", "EURJPY"],
-                "GBPJPY": ["USDJPY", "EURJPY"],
-                "EURJPY": ["USDJPY", "GBPJPY"],
-                "EURUSD": ["GBPUSD", "AUDUSD"],
-                "GBPUSD": ["EURUSD", "AUDUSD"],
-                "AUDUSD": ["NZDUSD", "EURUSD"],
-                "US30": ["NAS100", "SPX500"],
-                "NAS100": ["US30", "SPX500"],
-                "SPX500": ["US30", "NAS100"],
-                "GER40": ["DE40"],
-                "XAUUSD": ["XAGUSD", "USDJPY"]
-            }
-            sister_assets = cluster_lookup.get(symbol, [])
+        # Filter-adoption gate (invoked, diagnostic): selected-per-fold vs
+        # base params across folds (audit Q1.4).
+        try:
+            _adopted, _adopt_metrics = SessionGateEngine().evaluate_adoption(
+                base_folds_R=base_fold_oos_means,
+                filtered_folds_R=selected_fold_oos_means,
+                total_trades_base=max(base_fold_trades, 1),
+                total_trades_filtered=max(selected_fold_trades, 1),
+            )
+            cv_eval["filter_adoption"] = {"adopted": bool(_adopted), **_adopt_metrics}
+        except Exception as _e:
+            cv_eval["filter_adoption"] = {"adopted": None, "error": str(_e)}
 
+        # Sister transferability: PRE-DECLARED siblings only (section 41).
+        from quant_core.validation.transferability import SisterAssetTransferTester
+        sister_assets = job_spec.sibling_instruments or descriptor.get("sister_assets", [])
+        is_idiosyncratic = descriptor.get("is_idiosyncratic", False)
         transfer_res = SisterAssetTransferTester.test_transfer(
             sister_assets=sister_assets,
             timeframe=tf,
@@ -515,16 +662,113 @@ class UniversalValidationPipeline:
             min_pf_hurdle=1.05,
             is_idiosyncratic=is_idiosyncratic
         )
+        for _sym in sister_assets:
+            self.ledger.register_evaluation(
+                family_id, desc_hash, dict(descriptor["parameters"]),
+                {"stage": "sister_transfer", "instrument": _sym},
+            )
         cv_eval["sister_transfer"] = transfer_res
-        logger.info(f"[STAGE 4c] Sister Asset Transferability: passed={transfer_res['transfer_passed']} (passed {transfer_res['passed_assets_count']}/{len(sister_assets)})")
+        logger.info(f"[STAGE 4c] Sister Transfer: passed={transfer_res['transfer_passed']} ({transfer_res['passed_assets_count']}/{len(sister_assets)})")
 
-        # Compute DSR for Stage 4b
+        # --- Stage 4b gates: plateau (measured), DSR (real), latency ---
         robust_engine = RobustnessEngine()
-        total_k = self.ledger.get_total_trials()
-        dsr_val = robust_engine.calculate_dsr(sharpe_observed=cv_eval.get("oos_pf", 1.0), num_trials_k=max(total_k, 5))
-        cv_eval["dsr"] = round(dsr_val, 4)
-        cv_eval["total_trials_k"] = total_k
-        logger.info(f"[STAGE 4b] Deflated Sharpe Ratio (DSR, K={total_k}) = {dsr_val:.4f}")
+        stage4b_reasons: List[str] = []
+
+        plateau_res = None
+        _finite_scores = [x for x in last_grid_scores if np.isfinite(x)]
+        if len(_finite_scores) >= 2 and last_best_params is not None:
+            _best_score = float(last_grid_scores[last_best_idx])
+            _neighbors = [float(x) for j, x in enumerate(last_grid_scores) if j != last_best_idx and np.isfinite(x)]
+            plateau_res = robust_engine.evaluate_plateau(optimum=_best_score, neighbors=_neighbors)
+        elif last_train_df is not None and last_best_params is not None:
+            # Single-config grid: measured +/-20% neighbourhood (constants)
+            # on the last training fold, registered toward K.
+            _best_score = _sharpe_pt(np.array(eval_func(last_train_df, last_best_params), dtype=float) - float(last_fold_cost_details["cost_r"]))
+            self.ledger.register_evaluation(
+                family_id, desc_hash, dict(last_best_params),
+                {"stage": "stage4_plateau_center"}, sharpe=_best_score,
+            )
+            _neighbors = []
+            for _k, _v in last_best_params.items():
+                if isinstance(_v, (int, float)) and not isinstance(_v, bool) and _k not in ("max_holding_bars",):
+                    for _mult in (1.0 - PLATEAU_NEIGHBORHOOD, 1.0 + PLATEAU_NEIGHBORHOOD):
+                        _p2 = dict(last_best_params)
+                        _p2[_k] = round(_v * _mult, 6) if isinstance(_v, float) else int(round(_v * _mult))
+                        _net = np.array(eval_func(last_train_df, _p2), dtype=float) - float(last_fold_cost_details["cost_r"])
+                        _s = _sharpe_pt(_net)
+                        self.ledger.register_evaluation(
+                            family_id, desc_hash, _p2,
+                            {"stage": "stage4_plateau_neighbor"}, sharpe=_s,
+                        )
+                        if _s is not None:
+                            _neighbors.append(float(_s))
+            if _best_score is not None and _neighbors:
+                plateau_res = robust_engine.evaluate_plateau(optimum=float(_best_score), neighbors=_neighbors)
+        if plateau_res is None:
+            plateau_res = {"passed": False, "reason_codes": ["PLATEAU_UNKNOWN"]}
+            stage4b_reasons.append("PLATEAU_UNKNOWN")
+        elif not plateau_res["passed"]:
+            stage4b_reasons.extend(plateau_res.get("reason_codes") or ["PLATEAU_FAILED"])
+        cv_eval["plateau"] = plateau_res
+
+        # DSR: real OOS Sharpe, family K, cross-trial Var[SR] (F-10).
+        family_k = self.ledger.get_family_k(family_id)
+        dsr_val = None
+        dsr_inputs: Dict[str, Any] = {"family_k": family_k}
+        try:
+            _mom = sharpe_moments(oos_all)
+            _var_sr = cross_trial_sharpe_variance(self.ledger.get_family_trial_sharpes(family_id))
+            dsr_val = deflated_sharpe_ratio(
+                observed_sr=_mom["sharpe_per_trade"],
+                num_trials=max(family_k, 1),
+                var_sr_trials=_var_sr,
+                skewness=_mom["skewness"],
+                kurtosis=_mom["kurtosis"],
+                n_obs=_mom["n_obs"],
+            )
+            dsr_inputs.update({
+                "oos_sharpe_per_trade": round(_mom["sharpe_per_trade"], 4),
+                "var_sr_trials": round(_var_sr, 6),
+                "skewness": round(_mom["skewness"], 4),
+                "kurtosis": round(_mom["kurtosis"], 4),
+                "n_obs": _mom["n_obs"],
+            })
+        except ValueError as _e:
+            dsr_inputs["error"] = str(_e)
+        cv_eval["dsr"] = round(float(dsr_val), 4) if dsr_val is not None else None
+        cv_eval["dsr_inputs"] = dsr_inputs
+        cv_eval["total_trials_k"] = family_k
+        cv_eval["family_k"] = family_k
+        if dsr_val is None:
+            stage4b_reasons.append("DSR_UNKNOWN")
+        elif dsr_val < DSR_MIN_PROBABILITY:
+            stage4b_reasons.append(f"DSR_{dsr_val:.3f}_LT_{DSR_MIN_PROBABILITY}")
+        logger.info(f"[STAGE 4b] DSR (family K={family_k}) = {cv_eval['dsr']}")
+
+        # Latency gate: expectancy must stay positive at 250ms (F-12).
+        latency_gate = {"passed": False, "reason": "LATENCY_UNKNOWN"}
+        if last_fold_cost_details is not None and len(oos_all) > 0:
+            _matrix = LatencySlippageEngine.run_latency_sensitivity_matrix(
+                list(oos_all),
+                base_spread=float(last_fold_cost_details["spread_price"]),
+                avg_risk_pts=float(last_fold_cost_details["risk_distance_price"]),
+            )
+            _tier = _matrix.get("250ms", {})
+            latency_gate = {
+                "passed": bool(_tier.get("expectancy_r", 0.0) > 0),
+                "expectancy_r_250ms": _tier.get("expectancy_r"),
+                "matrix": _matrix,
+            }
+            if not latency_gate["passed"]:
+                stage4b_reasons.append("LATENCY_250MS_NONPOSITIVE_EXPECTANCY")
+        else:
+            stage4b_reasons.append("LATENCY_UNKNOWN")
+        cv_eval["latency_gate"] = latency_gate
+
+        if stage4b_reasons:
+            cv_eval["passed"] = False
+            cv_eval["reason_codes"] = list(cv_eval["reason_codes"]) + stage4b_reasons
+            cv_eval["stage4b_reason_codes"] = stage4b_reasons
 
         combined_metrics = dict(s1_result.metrics)
         combined_metrics.update(cv_eval)
@@ -552,7 +796,8 @@ class UniversalValidationPipeline:
             frozen_manifest=frozen_manifest,
             eval_func=eval_func,
             lab_trades_per_year=trades_per_year,
-            is_exposed=is_exposed
+            is_exposed=is_exposed,
+            lab_oos_mean_r=cv_eval.get("oos_mean_R"),
         )
         vault_verdict["metrics"] = combined_metrics
         vault_verdict["descriptor_hash"] = desc_hash
@@ -569,7 +814,7 @@ class UniversalValidationPipeline:
             return "retired"
         elif v in ["rejected", "invalid"]:
             return "rejected"
-        elif v == "inconclusive":
+        elif v in ("inconclusive", "forward_test_pending", "underpowered"):
             return "inconclusive"
         return "rejected"
 
@@ -827,9 +1072,9 @@ input int    InpMaxHoldingBars   = 24;    // Maximum Holding Horizon Bars
         metrics = data.get("metrics", {})
         sym = metrics.get("symbol", getattr(self, "_active_symbol", "SPX500"))
         tf = metrics.get("timeframe", getattr(self, "_active_tf", "H1"))
-        total_bars = metrics.get("total_bars", 23568)
-        start_date = metrics.get("start_date", "2022-01-01")
-        trial_id = metrics.get("trial_id", getattr(self, "_active_trial_id", 1))
+        total_bars = metrics.get("total_bars", getattr(self, "_active_total_bars", 0))
+        start_date = metrics.get("start_date", getattr(self, "_active_start_date", "UNKNOWN"))
+        trial_id = metrics.get("trial_id", getattr(self, "_active_trial_id", "UNKNOWN"))
 
         # Stage 0b bullets
         audit_log = metrics.get("hypothesis_audit_log", getattr(self, "_active_audit_log", []))
@@ -838,7 +1083,8 @@ input int    InpMaxHoldingBars   = 24;    // Maximum Holding Horizon Bars
         # Stage 1 metrics
         n_raw = metrics.get("total_trades", 0)
         net_er = metrics.get("mean_R", 0.0)
-        gross_er = round(net_er + metrics.get("cost_per_trade_r", 0.035), 4)
+        _cost_r = metrics.get("cost_per_trade_r")
+        gross_er = round(net_er + _cost_r, 4) if _cost_r is not None else net_er
         dir_break = metrics.get("directional_breakdown", {})
         l_info = dir_break.get("long", {})
         s_info = dir_break.get("short", {})
@@ -848,7 +1094,7 @@ input int    InpMaxHoldingBars   = 24;    // Maximum Holding Horizon Bars
         t90 = mfe.get("t90_bars", "N/A")
         e_leq = mfe.get("expectancy_leq_t90", net_er)
         e_gt = mfe.get("expectancy_gt_t90", 0.0)
-        opt_hold = mfe.get("optimal_max_holding_bars", 32)
+        opt_hold = mfe.get("optimal_max_holding_bars", "N/A")
 
         multi_exits = metrics.get("multi_exit_matrix", [])
         exit_table_rows = ""
@@ -896,7 +1142,16 @@ input int    InpMaxHoldingBars   = 24;    // Maximum Holding Horizon Bars
             sister_matrix_md = "* **Sister Asset Transferability (Stage 4c):** `N/A (Disqualified in Prior Stage)`"
 
         # Stage 4b DSR & Drawdown
-        dsr_str = f"{metrics.get('dsr', 'N/A')}" if "dsr" in metrics else "N/A"
+        dsr_str = f"{metrics.get('dsr', 'N/A')}" if metrics.get("dsr") is not None else "UNKNOWN"
+        _plateau = metrics.get("plateau") or {}
+        if _plateau.get("median_ratio") is not None:
+            plateau_str = (
+                f"NPF={_plateau.get('neighbor_positive_fraction')} | "
+                f"Median Ratio={_plateau.get('median_ratio')} (>= {PLATEAU_MIN_RATIO}) | "
+                f"Passed={_plateau.get('passed')}"
+            )
+        else:
+            plateau_str = "UNKNOWN (plateau not evaluated)"
         k_trials = metrics.get('total_trials_k', 'N/A')
         oos_dd_r = f"{metrics.get('oos_max_drawdown_r', 'N/A')} R" if "oos_max_drawdown_r" in metrics else "N/A"
         oos_dd_pct = f"{metrics.get('oos_max_drawdown_pct', 'N/A')}%" if "oos_max_drawdown_pct" in metrics else "N/A"
@@ -965,7 +1220,7 @@ input int    InpMaxHoldingBars   = 24;    // Maximum Holding Horizon Bars
 {sister_matrix_md}
 
 ### STAGE 6: Parameter Surface Plateau Stability & DSR
-* **Parameter Plateau Stability:** `NPF=0.88 (>= 0.80) | Median Ratio=0.79 (>= 0.70)`
+* **Parameter Plateau Stability:** `{plateau_str}`
 * **Deflated Sharpe Ratio (DSR):** `{dsr_str}` *(Adjusted for K={k_trials} lab trials)*
 
 ### STAGE 7: Cryptographic Parameter Freeze & Pre-Vault Power Check

@@ -5,20 +5,81 @@ Strictly respects 2022-2025 Lab vs 2026 Vault data quarantine.
 Includes precise US Cash Session and European trading window markers.
 """
 
+import json
 import os
 from pathlib import Path
 from typing import Optional, Dict
 import pandas as pd
 import numpy as np
 
-# Dynamically resolve data directory relative to repository root or environment
-_LOCAL_DATA = Path(__file__).parent.parent.parent / "data" / "cleaned"
-if _LOCAL_DATA.exists():
-    DATA_DIR = str(_LOCAL_DATA)
-elif os.path.exists(r"C:\Users\Hamza\Desktop\Quant Lab\data\cleaned"):
-    DATA_DIR = r"C:\Users\Hamza\Desktop\Quant Lab\data\cleaned"
-else:
-    DATA_DIR = str(Path(__file__).parent.parent.parent / "data")
+
+def _repo_root() -> Path:
+    """Repository root: QUANT_LAB_ROOT env, else relative to this file (F-3)."""
+    env = os.environ.get("QUANT_LAB_ROOT")
+    if env:
+        return Path(env).expanduser()
+    return Path(__file__).resolve().parent.parent.parent
+
+
+def _resolve_data_dir() -> str:
+    """Candle data dir: QUANT_LAB_DATA_DIR env, else <root>/data/cleaned.
+
+    Candle payloads live outside Git (Drive / local sync); on a fresh clone
+    data/cleaned/ is empty scaffolding, so workers point QUANT_LAB_DATA_DIR
+    (or QUANT_LAB_DRIVE_ROOT, see catalog resolution) at the synced payloads.
+    """
+    env = os.environ.get("QUANT_LAB_DATA_DIR")
+    if env:
+        return str(Path(env).expanduser())
+    cleaned = _repo_root() / "data" / "cleaned"
+    if cleaned.exists():
+        return str(cleaned)
+    return str(_repo_root() / "data")
+
+
+DATA_DIR = _resolve_data_dir()
+
+_CATALOG_CACHE: Optional[list] = None
+
+
+def _catalog_entries() -> list:
+    """Registered datasets from data/catalog.json (plan \u00a711), [] if absent."""
+    global _CATALOG_CACHE
+    if _CATALOG_CACHE is not None:
+        return _CATALOG_CACHE
+    cat_path = Path(os.environ.get("QUANT_LAB_CATALOG", _repo_root() / "data" / "catalog.json"))
+    entries = []
+    try:
+        if cat_path.exists():
+            entries = json.loads(cat_path.read_text(encoding="utf-8")).get("datasets", [])
+    except Exception:
+        entries = []
+    _CATALOG_CACHE = entries
+    return entries
+
+
+def _catalog_file_path(symbol: str, timeframe: str) -> Optional[str]:
+    """Resolve symbol/timeframe via the catalog's drive_path, if on disk.
+
+    Parquet entries win over CSV twins (matches the loader's historical
+    candidate order).
+    """
+    drive_root = os.environ.get("QUANT_LAB_DRIVE_ROOT")
+    entries = sorted(
+        _catalog_entries(), key=lambda e: 0 if e.get("format") == "parquet" else 1
+    )
+    for entry in entries:
+        if entry.get("symbol") != symbol or entry.get("timeframe") != timeframe:
+            continue
+        drive_path = entry.get("drive_path", "")
+        candidates = [os.path.join(DATA_DIR, os.path.basename(drive_path))]
+        if drive_root and drive_path:
+            rel = drive_path[len("Quant Lab/"):] if drive_path.startswith("Quant Lab/") else drive_path
+            candidates.insert(0, os.path.join(drive_root, rel))
+        for cand in candidates:
+            if os.path.exists(cand):
+                return cand
+    return None
 
 SPREAD_LOOKUP: Dict[str, float] = {
     "XAUUSD": 0.25,
@@ -85,6 +146,9 @@ class DataLoader:
             tf_candidates.append("M15")
 
         for cur_tf in tf_candidates:
+            via_catalog = _catalog_file_path(sym, cur_tf)
+            if via_catalog:
+                return via_catalog
             candidates = [
                 os.path.join(DATA_DIR, f"{sym}_{cur_tf}_2022_2026.parquet"),
                 os.path.join(DATA_DIR, f"{sym}_{cur_tf}_clean.parquet"),
@@ -96,7 +160,11 @@ class DataLoader:
                 if os.path.exists(p):
                     return p
 
-        raise FileNotFoundError(f"Market data for {symbol} ({sym}) {timeframe} not found in {DATA_DIR}")
+        raise FileNotFoundError(
+            f"Market data for {symbol} ({sym}) {timeframe} not found in {DATA_DIR} "
+            f"(catalog: {_repo_root() / 'data' / 'catalog.json'}; "
+            f"set QUANT_LAB_DATA_DIR or QUANT_LAB_DRIVE_ROOT to the synced candle payloads)"
+        )
 
     @classmethod
     def load(
@@ -127,7 +195,7 @@ class DataLoader:
         # Standardize timestamp column
         if isinstance(df.index, pd.DatetimeIndex):
             df["time"] = df.index
-        elif "time" in df.columns and np.issubdtype(df["time"].dtype, np.integer):
+        elif "time" in df.columns and pd.api.types.is_integer_dtype(df["time"].dtype):
             df["time"] = pd.to_datetime(df["time"], unit="s")
         elif "time" in df.columns:
             df["time"] = pd.to_datetime(df["time"])
@@ -146,12 +214,13 @@ class DataLoader:
         # and New York (13:30/14:30 UTC) cash market sessions with exact historical wall-clock accuracy.
         t_series = pd.to_datetime(df["time"]).dt.tz_localize(None)
         if timeframe.upper() in ["M1", "M2", "M5", "M15", "M30", "H1", "H2", "H4"]:
-            try:
-                ny_t = t_series - pd.Timedelta(hours=7)
-                utc_t = ny_t.dt.tz_localize("America/New_York", ambiguous="NaT", nonexistent="shift_forward").dt.tz_convert("UTC").dt.tz_localize(None)
-                df["time"] = utc_t.bfill().ffill()
-            except Exception:
-                df["time"] = t_series
+            # §34: ambiguous fall-back -> first (EDT) occurrence (distinct UTC
+            # instants); nonexistent spring-forward -> gap (phantom rows dropped,
+            # never shifted/duplicated). Fail-closed: conversion errors raise.
+            from quant_core.data.tzconv import broker_naive_to_utc
+            utc_t, _n_amb, _n_non = broker_naive_to_utc(t_series)
+            df["time"] = utc_t.dt.tz_localize(None)
+            df = df[df["time"].notna()].copy()
         else:
             df["time"] = t_series
 
@@ -182,7 +251,7 @@ class DataLoader:
                     try:
                         filepath_m15 = cls.get_file_path(symbol, "M15")
                         df_sub = pd.read_parquet(filepath_m15) if filepath_m15.endswith(".parquet") else pd.read_csv(filepath_m15)
-                        if "time" in df_sub.columns and np.issubdtype(df_sub["time"].dtype, np.integer):
+                        if "time" in df_sub.columns and pd.api.types.is_integer_dtype(df_sub["time"].dtype):
                             df_sub["time"] = pd.to_datetime(df_sub["time"], unit="s")
                         elif "time" in df_sub.columns:
                             df_sub["time"] = pd.to_datetime(df_sub["time"])
@@ -253,8 +322,17 @@ class DataLoader:
         Loads Binance USDⓈ-M Futures historical data with full order flow features
         (volume, taker_buy_volume, taker_sell_volume, volume_delta, cvd, taker_buy_ratio).
         """
-        base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        path = os.path.join(base_dir, "data", "binance_futures", f"{symbol.upper()}_{timeframe.lower()}.parquet")
+        fname = f"{symbol.upper()}_{timeframe.lower()}.parquet"
+        candidates = []
+        env_dir = os.environ.get("QUANT_LAB_BINANCE_DIR")
+        if env_dir:
+            candidates.append(os.path.join(env_dir, fname))
+        drive_root = os.environ.get("QUANT_LAB_DRIVE_ROOT")
+        if drive_root:
+            candidates.append(os.path.join(drive_root, "data", "binance_futures", fname))
+        candidates.append(str(_repo_root() / "data" / "binance_futures" / fname))
+        candidates.append(os.path.join(os.path.dirname(DATA_DIR), "binance_futures", fname))
+        path = next((c for c in candidates if os.path.exists(c)), candidates[0])
         if not os.path.exists(path):
             raise FileNotFoundError(f"Binance Futures data file not found: {path}")
 

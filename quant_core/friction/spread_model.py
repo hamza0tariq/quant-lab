@@ -31,28 +31,38 @@ class SpreadDistributionModel:
     @classmethod
     def get_commission_price(cls, symbol: str, entry_price: float) -> float:
         """
-        Calculates commission in price units per trade.
-        Index CFDs on BlueGuardian/prop brokers charge $0.00 commission (friction is spread-only).
-        Forex pairs charge approx $4.00 - $6.00 round turn per standard lot (~0.4 - 0.6 pips).
-        Metals charge $0.00 to $2.00 per lot (~0.02 price units).
+        Delegates to the single commission schedule in friction/costs.py
+        (F-12: one commission module). Kept for API compatibility.
         """
-        sym = symbol.upper()
-        if sym in cls.INDEX_SYMBOLS or "100" in sym or "500" in sym or "30" in sym:
-            return 0.0
-        elif "XAU" in sym or "GOLD" in sym:
-            return 0.02
-        else:
-            # Forex pairs (~0.4 pips)
-            return 0.00004
+        from quant_core.friction.costs import commission_price
+
+        return commission_price(symbol, entry_price)
 
     @classmethod
     def sample_spread(cls, symbol: str, stress_level: str = "median") -> float:
         """
-        Samples spread for given symbol and stress tier.
+        FALLBACK ONLY: static spread table. Prefer the per-bar `spread`
+        column via friction.costs.per_bar_spread_p75 (F-12). Any verdict
+        path using this must label spread_source="static_table_fallback".
         stress_level: 'median', 'p75', 'p90', 'p99'
         """
         sym_profile = cls.BASE_SPREADS.get(symbol, {"median": 0.0002, "p75": 0.0003, "p90": 0.0005, "p99": 0.0010})
         return sym_profile.get(stress_level, sym_profile["median"])
+
+    @classmethod
+    def spread_from_bars(cls, df, symbol: str, session_mask=None, stress_level: str = "p75"):
+        """
+        Per-bar spread (P75 in entry session) when the data carries a
+        `spread` column; otherwise the labelled static fallback.
+        Returns (spread_price, source_label).
+        """
+        from quant_core.friction.costs import per_bar_spread_p75
+
+        pct = {"median": 50.0, "p75": 75.0, "p90": 90.0, "p99": 99.0}.get(stress_level, 75.0)
+        val = per_bar_spread_p75(df, session_mask=session_mask, percentile=pct)
+        if val is not None:
+            return val, "per_bar_spread_column"
+        return cls.sample_spread(symbol, stress_level), "static_table_fallback"
 
     @classmethod
     def calculate_trade_friction(

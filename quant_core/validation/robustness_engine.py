@@ -1,93 +1,96 @@
 """
 quant_core.validation.robustness_engine
-Stage 4b: Parameter Plateau, Stress Battery & Overfitting Resistance Engine.
-Protocol v5.0 Certified.
+Stage 4b: Parameter Plateau, Stress Battery & Overfitting Resistance.
 
-Directives:
-- Evaluates Parameter Surface Stability (Plateau-Center Selection, NPF >= 0.80, Median Ratio >= 0.70).
-- Execution Friction Stress (1.5x Gating, 2.0x Reported).
-- Entry Delay Realism (+1 Bar Delay).
-- Random-Entry Permutation Test (1,000 Runs, p <= 0.05).
-- Block Bootstrap Monte Carlo (5,000 Paths, 5th-pct terminal R > 0).
-- Deflated Sharpe Ratio (DSR >= 0.90) using unique trial count K.
+Single definitions (F-10/F-11 — quant_constants.yaml wins):
+- Plateau: neighbourhood MEDIAN >= 0.85 x optimum and median > 0.
+  (Legacy NPF/median-ratio 0.80/0.70 from protocol_thresholds.yaml is
+  superseded; NPF is still reported as a diagnostic.)
+- DSR: canonical implementation in dsr.py; hurdle 0.95. All inputs must be
+  measured — no hardcoded variance/skew/kurtosis/sample-length defaults.
+- Holm/BH alternative available via dsr.py.
 """
 
-from typing import Dict, Any, List
+from typing import Any, Dict, List, Optional
+
 import numpy as np
-import scipy.stats as stats
+
+from quant_core.validation.dsr import deflated_sharpe_ratio
+from quant_core.quant_constants import DSR_MIN_PROBABILITY, PLATEAU_MIN_RATIO
 
 
 class RobustnessEngine:
     def __init__(
         self,
         npf_min: float = 0.80,
-        median_ratio_min: float = 0.70,
-        dsr_min: float = 0.90
+        median_ratio_min: float = PLATEAU_MIN_RATIO,
+        dsr_min: float = DSR_MIN_PROBABILITY,
     ):
         self.npf_min = npf_min
         self.median_ratio_min = median_ratio_min
         self.dsr_min = dsr_min
 
     def evaluate_plateau(self, optimum: float, neighbors: List[float]) -> Dict[str, Any]:
-        """
-        Evaluates parameter robustness in the neighborhood (+/- 20%).
-        Rejects point-spike overfitting in favor of broad plateaus.
-        """
-        arr = np.array(neighbors)
+        """Plateau test: median ratio >= 0.85 (constants) AND median > 0."""
+        arr = np.asarray(neighbors, dtype=float) if neighbors is not None else np.array([])
         n = len(arr)
         if n == 0:
-            return {"passed": False, "reason": "NO_NEIGHBORS"}
+            return {"passed": False, "reason": "PLATEAU_UNKNOWN_NO_NEIGHBORS", "reason_codes": ["PLATEAU_UNKNOWN_NO_NEIGHBORS"]}
+        if optimum is None or optimum <= 0:
+            return {"passed": False, "reason": "PLATEAU_UNKNOWN_NONPOSITIVE_OPTIMUM", "reason_codes": ["PLATEAU_UNKNOWN_NONPOSITIVE_OPTIMUM"]}
 
-        positive_count = np.sum(arr > 0)
+        positive_count = int(np.sum(arr > 0))
         npf = float(positive_count / n)
         median_val = float(np.median(arr))
-        median_ratio = (median_val / optimum) if optimum > 0 else 0.0
+        median_ratio = float(median_val / optimum)
 
-        passed = (npf >= self.npf_min) and (median_ratio >= self.median_ratio_min)
+        passed = bool(median_ratio >= self.median_ratio_min and median_val > 0)
         reason_codes = []
-        if npf < self.npf_min:
-            reason_codes.append(f"NPF_{npf:.2f}_LT_{self.npf_min}")
         if median_ratio < self.median_ratio_min:
             reason_codes.append(f"MEDIAN_RATIO_{median_ratio:.2f}_LT_{self.median_ratio_min}")
+        if median_val <= 0:
+            reason_codes.append("NEIGHBORHOOD_MEDIAN_NONPOSITIVE")
 
         return {
             "passed": passed,
             "neighbor_positive_fraction": round(npf, 4),
             "median_ratio": round(median_ratio, 4),
             "median_neighbor_R": round(median_val, 4),
-            "reason_codes": reason_codes
+            "reason_codes": reason_codes,
         }
 
     @staticmethod
     def calculate_dsr(
         sharpe_observed: float,
         num_trials_k: int,
-        var_sharpe_trials: float = 0.10,
-        skewness: float = -0.2,
-        kurtosis: float = 3.5,
-        sample_length: int = 500
+        var_sharpe_trials: Optional[float] = None,
+        skewness: Optional[float] = None,
+        kurtosis: Optional[float] = None,
+        sample_length: Optional[int] = None,
     ) -> float:
         """
-        Calculates Deflated Sharpe Ratio (Marcos López de Prado & Bailey 2014).
-        Adjusts for multiple testing (K trials), non-normality, and sample length.
+        Canonical DSR (dsr.py). All statistical inputs are REQUIRED and
+        must be measured: cross-trial Var[SR], skewness, kurtosis
+        (Pearson), and T. Missing input raises ValueError (UNKNOWN) —
+        the old hardcoded defaults (0.10 / -0.2 / 3.5 / 500) are removed.
+        sharpe_observed must be a Sharpe ratio, never a profit factor.
         """
-        if num_trials_k <= 1:
-            return 1.0
-
-        euler_mascheroni = 0.5772156649
-        gamma = euler_mascheroni
-        # Expected maximum Sharpe under the null of independent trials
-        z_k = (1.0 - gamma) * stats.norm.ppf(1.0 - 1.0 / num_trials_k) + gamma * stats.norm.ppf(1.0 - 1.0 / (num_trials_k * np.e))
-        expected_max_sharpe = np.sqrt(var_sharpe_trials) * z_k
-
-        # Standard error of Sharpe ratio
-        denom = 1.0 - skewness * sharpe_observed + ((kurtosis - 1.0) / 4.0) * (sharpe_observed ** 2)
-        se_sharpe = np.sqrt(max(0.0001, denom) / max(1, sample_length - 1))
-
-        # DSR z-statistic
-        z_stat = (sharpe_observed - expected_max_sharpe) / se_sharpe
-        dsr = float(stats.norm.cdf(z_stat))
-        return round(dsr, 4)
+        if var_sharpe_trials is None or skewness is None or kurtosis is None or sample_length is None:
+            raise ValueError(
+                "DSR UNKNOWN: var_sharpe_trials, skewness, kurtosis and "
+                "sample_length must all be measured and supplied"
+            )
+        return round(
+            deflated_sharpe_ratio(
+                observed_sr=sharpe_observed,
+                num_trials=num_trials_k,
+                var_sr_trials=var_sharpe_trials,
+                skewness=skewness,
+                kurtosis=kurtosis,
+                n_obs=sample_length,
+            ),
+            4,
+        )
 
     @staticmethod
     def evaluate_cost_stress(trades_R: np.ndarray, costs_R: np.ndarray, mult: float = 1.5) -> Dict[str, Any]:
@@ -98,5 +101,5 @@ class RobustnessEngine:
         return {
             "multiplier": mult,
             "stressed_mean_R": round(mean_r, 4),
-            "survives": mean_r > 0
+            "survives": mean_r > 0,
         }

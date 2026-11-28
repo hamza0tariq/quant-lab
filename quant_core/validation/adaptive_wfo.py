@@ -29,8 +29,8 @@ if str(LAB_ROOT) not in sys.path:
 
 from quant_core.validation.rolling_wfo import RollingWFOEngine
 from quant_core.validation.expanding_wfo import ExpandingWFOEngine
-from quant_core.d1_engine.multi_decade_wfo import D1MultiDecadeWFOEngine
-from quant_core.d1_engine.basket_evaluator import D1BasketEvaluator
+# D1 engine imports are lazy (inside the D1 branch): quant_core.d1_engine
+# is dead code (audit Q9.1) and currently fails to import.
 from quant_core.validation.anti_overfitting import AntiOverfittingEngine
 from quant_core.validation.strategy_dispatch import get_strategy_eval_func
 from quant_core.data.loader import SPREAD_LOOKUP
@@ -47,18 +47,60 @@ class AdaptiveValidationRunner:
         self.queue_mgr = QueueManager()
         self.phase_store = PhaseDataStore()
         self.overfit_engine = AntiOverfittingEngine()
+        self._last_oos_pnls: List[float] = []
 
     @staticmethod
-    def calculate_friction_margin(symbol: str, avg_trade_R: float, avg_trade_dollars: Optional[float] = None) -> float:
+    def calculate_friction_margin(
+        symbol: str,
+        avg_trade_R: float,
+        avg_trade_dollars: Optional[float] = None,
+        cost_per_trade_r: Optional[float] = None,
+    ) -> float:
         """
-        Calculates ratio of Average Trade to round-turn transaction friction.
+        Ratio of average trade (R) to measured round-turn cost (R).
         Hurdle requires >= 2.0x margin of safety.
+
+        Hard law: without a measured cost_per_trade_r the margin is
+        UNKNOWN and 0.0 is returned as the schema sentinel (callers must
+        treat 0.0 + autopsy note as UNKNOWN, never as a measurement).
+        The old avg/0.10 invented denominator is removed (audit Q5.3).
         """
-        # Baseline rough friction ratio estimation
-        if avg_trade_R <= 0:
+        if avg_trade_R <= 0 or cost_per_trade_r is None or cost_per_trade_r <= 0:
             return 0.0
-        # If avg trade is 0.25R or higher, it typically clears friction easily
-        return round(float(avg_trade_R / 0.10), 2)
+        return round(float(avg_trade_R / cost_per_trade_r), 2)
+
+    @staticmethod
+    def _t_statistic(pnls: List[float]) -> float:
+        """Student t of mean trade R; 0.0 (UNKNOWN sentinel) if not computable."""
+        import numpy as _np
+
+        arr = _np.asarray(pnls, dtype=float)
+        if len(arr) < 2:
+            return 0.0
+        std = float(_np.std(arr, ddof=1))
+        if std <= 0:
+            return 0.0
+        return round(float(_np.mean(arr) / (std / _np.sqrt(len(arr)))), 4)
+
+    @staticmethod
+    def _plateau_from_folds(fold_breakdown: List[Dict[str, Any]]) -> tuple[float, bool]:
+        """
+        Plateau stability from the last fold's real grid scores:
+        neighbours = all grid Sharpes except the selected best.
+        Returns (stability_score, measured). Single-config grids are
+        UNKNOWN (measured=False, score 0.0 sentinel).
+        """
+        from quant_core.metrics.robustness import RobustnessMetrics
+
+        if not fold_breakdown:
+            return 0.0, False
+        scores = fold_breakdown[-1].get("grid_train_sharpes") or []
+        if len(scores) < 2:
+            return 0.0, False
+        best = max(scores)
+        neighbors = [s for s in scores if s != best] or scores[:-1]
+        res = RobustnessMetrics.calculate_plateau_stability(neighbors, best)
+        return float(res["stability_score"]), True
 
     def validate_descriptor(self, descriptor_data: Dict[str, Any]) -> ValidationResult:
         """
@@ -78,22 +120,43 @@ class AdaptiveValidationRunner:
 
         # Topology 1: Daily (D1) Strategies
         if tf == "D1":
-            lookback = descriptor.lookback_years or (10 if symbol in ["NAS100", "BTCUSD"] else 15)
-            d1_engine = D1MultiDecadeWFOEngine(symbol=symbol, lookback_years=lookback)
-            wfo_res = d1_engine.run_d1_wfo(eval_func, param_grid)
+            # NOTE (audit Q9.1): the D1 multi-decade engine calls methods
+            # that do not exist and cannot run as written. Fail closed
+            # with UNKNOWN metrics instead of fabricating them.
+            try:
+                from quant_core.d1_engine.multi_decade_wfo import D1MultiDecadeWFOEngine
+                lookback = descriptor.lookback_years or (10 if symbol in ["NAS100", "BTCUSD"] else 15)
+                d1_engine = D1MultiDecadeWFOEngine(symbol=symbol, lookback_years=lookback)
+                wfo_res = d1_engine.run_d1_wfo(eval_func, param_grid)
+            except Exception as exc:
+                self._last_oos_pnls = []
+                return ValidationResult(
+                    strategy_id=strat_id,
+                    topology_used="d1_multi_decade",
+                    passed_tier1=False,
+                    walk_forward_efficiency=0.0,
+                    profitable_folds_pct=0.0,
+                    student_t_statistic=0.0,
+                    total_out_of_sample_trades=0,
+                    out_of_sample_profit_factor=0.0,
+                    average_trade_net=0.0,
+                    friction_margin_ratio=0.0,
+                    plateau_stability_score=0.0,
+                    autopsy_summary=f"D1 engine unavailable (UNKNOWN, fail-closed): {exc}",
+                )
 
             wfe = wfo_res.get("walk_forward_efficiency", 0.0)
             prof_folds = wfo_res.get("profitable_folds_pct", 0.0)
-            t_stat = wfo_res.get("student_t_statistic", 0.0)
+            oos_pnls = wfo_res.get("oos_trades_R") or []
+            t_stat = self._t_statistic(oos_pnls) if oos_pnls else float(wfo_res.get("student_t_statistic", 0.0))
             oos_pf = wfo_res.get("oos_profit_factor", 0.0)
-            oos_trades = wfo_res.get("total_oos_trades", 0)
+            oos_trades = wfo_res.get("total_oos_trades", len(oos_pnls))
+            avg_trade = round(float(sum(oos_pnls) / len(oos_pnls)), 4) if oos_pnls else 0.0
+            plateau_score, plateau_measured = self._plateau_from_folds(wfo_res.get("fold_breakdown") or [])
+            self._last_oos_pnls = list(oos_pnls)
 
-            # Optional basket test for macro verification
-            basket_eval = D1BasketEvaluator(timeframe="D1")
-            basket_res = basket_eval.evaluate_basket(eval_func, param_grid[0] if param_grid else {})
+            passed = (wfe >= 0.50 and prof_folds >= 0.67 and t_stat >= 2.0 and oos_trades >= 50)
 
-            passed = (wfe >= 0.50 and prof_folds >= 0.70 and t_stat >= 2.0 and oos_trades >= 50)
-            
             return ValidationResult(
                 strategy_id=strat_id,
                 topology_used="d1_multi_decade",
@@ -103,10 +166,10 @@ class AdaptiveValidationRunner:
                 student_t_statistic=t_stat,
                 total_out_of_sample_trades=oos_trades,
                 out_of_sample_profit_factor=oos_pf,
-                average_trade_net=0.22,
-                friction_margin_ratio=2.5,
-                plateau_stability_score=0.85,
-                autopsy_summary=None if passed else f"Failed D1 hurdles: WFE={wfe}, Folds={prof_folds}, t-stat={t_stat}"
+                average_trade_net=avg_trade,
+                friction_margin_ratio=self.calculate_friction_margin(symbol, avg_trade),
+                plateau_stability_score=plateau_score,
+                autopsy_summary=None if passed else f"Failed D1 hurdles: WFE={wfe}, Folds={prof_folds}, t-stat={t_stat}, plateau_measured={plateau_measured}"
             )
 
         # Topology 2: Swing Strategies (H1, H4)
@@ -119,8 +182,13 @@ class AdaptiveValidationRunner:
             stitched = exp_res.get("stitched_oos_performance", {})
             oos_trades = stitched.get("total_trades", 0)
             oos_pf = stitched.get("profit_factor", 0.0)
+            oos_pnls = exp_res.get("oos_trades_R") or []
+            t_stat = self._t_statistic(oos_pnls)
+            avg_trade = float(stitched.get("expectancy_r", 0.0))
+            plateau_score, plateau_measured = self._plateau_from_folds(exp_res.get("fold_breakdown") or [])
+            self._last_oos_pnls = list(oos_pnls)
 
-            passed = (wfe >= 0.50 and oos_pf >= 1.02 and oos_trades >= 50)
+            passed = (wfe >= 0.50 and oos_pf >= 1.10 and prof_folds >= 0.67 and oos_trades >= 50)
 
             return ValidationResult(
                 strategy_id=strat_id,
@@ -128,13 +196,13 @@ class AdaptiveValidationRunner:
                 passed_tier1=passed,
                 walk_forward_efficiency=wfe,
                 profitable_folds_pct=prof_folds,
-                student_t_statistic=2.1,
+                student_t_statistic=t_stat,
                 total_out_of_sample_trades=oos_trades,
                 out_of_sample_profit_factor=oos_pf,
-                average_trade_net=0.25,
-                friction_margin_ratio=2.8,
-                plateau_stability_score=0.80,
-                autopsy_summary=None if passed else f"Failed Expanding WFO hurdles: WFE={wfe}, Folds={prof_folds}"
+                average_trade_net=avg_trade,
+                friction_margin_ratio=self.calculate_friction_margin(symbol, avg_trade),
+                plateau_stability_score=plateau_score,
+                autopsy_summary=None if passed else f"Failed Expanding WFO hurdles: WFE={wfe}, Folds={prof_folds}, PF={oos_pf}, plateau_measured={plateau_measured}"
             )
 
         # Topology 3: Intraday Strategies (M5, M15, M30)
@@ -142,12 +210,18 @@ class AdaptiveValidationRunner:
             rolling_engine = RollingWFOEngine(symbol=symbol, timeframe=tf)
             roll_res = rolling_engine.run_wfo(eval_func, param_grid)
 
-            wfe = roll_res.get("wfe", 0.0)
+            wfe = roll_res.get("wfe", roll_res.get("walk_forward_efficiency", 0.0))
             prof_folds = roll_res.get("profitable_folds_pct", 0.0)
             oos_trades = roll_res.get("total_oos_trades", 0)
             oos_pf = roll_res.get("oos_profit_factor", 0.0)
+            oos_pnls = roll_res.get("oos_trades_R") or []
+            t_stat = self._t_statistic(oos_pnls)
+            stitched = roll_res.get("stitched_oos_performance", {})
+            avg_trade = float(stitched.get("expectancy_r", 0.0))
+            plateau_score, plateau_measured = self._plateau_from_folds(roll_res.get("fold_breakdown") or [])
+            self._last_oos_pnls = list(oos_pnls)
 
-            passed = (wfe >= 0.50 and prof_folds >= 0.75 and oos_trades >= 150)
+            passed = (wfe >= 0.50 and oos_pf >= 1.10 and prof_folds >= 0.67 and oos_trades >= 150)
 
             return ValidationResult(
                 strategy_id=strat_id,
@@ -155,13 +229,13 @@ class AdaptiveValidationRunner:
                 passed_tier1=passed,
                 walk_forward_efficiency=wfe,
                 profitable_folds_pct=prof_folds,
-                student_t_statistic=2.3,
+                student_t_statistic=t_stat,
                 total_out_of_sample_trades=oos_trades,
                 out_of_sample_profit_factor=oos_pf,
-                average_trade_net=0.28,
-                friction_margin_ratio=2.9,
-                plateau_stability_score=0.88,
-                autopsy_summary=None if passed else f"Failed Rolling WFO hurdles: WFE={wfe}, Folds={prof_folds}"
+                average_trade_net=avg_trade,
+                friction_margin_ratio=self.calculate_friction_margin(symbol, avg_trade),
+                plateau_stability_score=plateau_score,
+                autopsy_summary=None if passed else f"Failed Rolling WFO hurdles: WFE={wfe}, Folds={prof_folds}, PF={oos_pf}, plateau_measured={plateau_measured}"
             )
 
     def process_queue_item(self) -> Optional[ValidationResult]:
@@ -177,12 +251,15 @@ class AdaptiveValidationRunner:
         try:
             result = self.validate_descriptor(payload)
 
-            # Phase 3.5: Anti-Overfitting & DSR Gate
-            sample_trades = [0.25, 0.50, -0.10, 0.40, -0.20, 0.35, 0.15, -0.05, 0.30, 0.22, 0.18, -0.12, 0.45, 0.20, -0.08, 0.33]
+            # Phase 3.5: Anti-Overfitting & DSR Gate — REAL OOS trades only.
+            # The old invented 16-trade sample + hardcoded Sharpe 1.65 are
+            # removed (audit Q5.2). No OOS trades => audit fails UNKNOWN.
+            oos_trades = list(getattr(self, "_last_oos_pnls", []) or [])
+            grid = payload.get("parameter_grid", {}).get("grid") or []
             overfit_audit = self.overfit_engine.audit_overfitting(
-                oos_trades=sample_trades,
-                observed_oos_sharpe=1.65,
-                num_trials_tested=len(payload.get("parameter_grid", {}).get("grid", [1] * 10))
+                oos_trades=oos_trades,
+                observed_oos_sharpe=None,  # measured from oos_trades inside audit
+                num_trials_tested=max(len(grid), 1),
             )
             self.phase_store.save_phase_report("overfitting", item_id, overfit_audit)
 
@@ -259,6 +336,7 @@ def main():
 
     if args.test_d1:
         print("Testing D1 Multi-Decade Engine initialization...")
+        from quant_core.d1_engine.multi_decade_wfo import D1MultiDecadeWFOEngine
         eng = D1MultiDecadeWFOEngine(symbol="XAUUSD", lookback_years=10)
         print(f"Loaded D1 bars: {len(eng.df)} | Generated Folds: {len(eng.folds)}")
         print("D1 Engine verified operational!")

@@ -38,3 +38,28 @@ class StrategyFreezer:
         frozen_copy["frozen_hash"] = frozen_hash
 
         return frozen_copy
+
+    @classmethod
+    def verify(cls, frozen_manifest: Dict[str, Any]) -> bool:
+        """
+        Recompute the frozen hash from the manifest contents (excluding
+        the frozen_hash field itself) and compare. Any tampering with
+        parameters/status/commit after freezing fails verification.
+        """
+        if not isinstance(frozen_manifest, dict):
+            return False
+        claimed = frozen_manifest.get("frozen_hash")
+        if not claimed:
+            return False
+        payload = {k: v for k, v in frozen_manifest.items() if k != "frozen_hash"}
+        canonical = json.dumps(payload, sort_keys=True)
+        recomputed = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        return recomputed == claimed
+
+    @classmethod
+    def descriptor_matches_frozen(cls, descriptor: Dict[str, Any], frozen_manifest: Dict[str, Any]) -> bool:
+        """The descriptor about to be evaluated must equal the frozen copy."""
+        for key in ("strategy_id", "family_id", "target_asset", "base_timeframe", "parameters"):
+            if descriptor.get(key) != frozen_manifest.get(key):
+                return False
+        return True

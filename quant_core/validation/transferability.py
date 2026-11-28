@@ -12,7 +12,9 @@ Directives:
 from typing import Dict, Any, List, Callable
 import numpy as np
 import pandas as pd
-from ..data.loader import DataLoader, SPREAD_LOOKUP, COMMISSION_RATE
+from ..data.loader import DataLoader
+from ..friction.costs import commission_price, per_bar_spread_p75
+from ..friction.spread_model import SpreadDistributionModel
 from ..metrics.performance import PerformanceMetrics
 
 
@@ -33,14 +35,27 @@ class SisterAssetTransferTester:
         If is_idiosyncratic is True, the test is bypassed because the edge is tied
         to unique microstructure (e.g. Turn of Month, Tokyo Fix).
         """
-        if is_idiosyncratic or not sister_assets:
+        if is_idiosyncratic:
             return {
                 "sister_assets_tested": sister_assets or [],
                 "min_pf_hurdle": min_pf_hurdle,
-                "passed_assets_count": len(sister_assets or []),
+                "passed_assets_count": 0,
                 "transfer_passed": True,
                 "is_idiosyncratic": True,
                 "note": "Bypassed: Idiosyncratic pair microstructure declared ex ante.",
+                "asset_breakdown": {}
+            }
+        if not sister_assets:
+            # No pre-declared sibling set (section 41): UNKNOWN, never an
+            # auto-correlated cluster and never a silent pass (audit Q10.6).
+            return {
+                "sister_assets_tested": [],
+                "min_pf_hurdle": min_pf_hurdle,
+                "passed_assets_count": 0,
+                "transfer_passed": False,
+                "status": "UNKNOWN_NO_SIBLINGS_DECLARED",
+                "is_idiosyncratic": False,
+                "note": "No sibling_instruments pre-declared in job spec; transferability UNKNOWN.",
                 "asset_breakdown": {}
             }
 
@@ -59,17 +74,21 @@ class SisterAssetTransferTester:
                 results[sym] = {"status": "NO_TRADES", "total_trades": 0, "passed_hurdle": False}
                 continue
 
-            # Resolve sister-asset specific friction
-            spread_pts = SPREAD_LOOKUP.get(sym, 1.0)
-            close_p = df["close"].iloc[-1] if not df.empty else 100.0
+            # Sister-asset friction via the single cost module (F-12):
+            # per-bar spread P75 when available, single commission
+            # schedule, median ATR (not end-of-sample), no clamping.
+            close_p = float(df["close"].iloc[-1]) if not df.empty else 100.0
+            spread_pts = per_bar_spread_p75(df)
+            spread_source = "per_bar_spread_column"
+            if spread_pts is None:
+                spread_pts = SpreadDistributionModel.sample_spread(sym, "p75")
+                spread_source = "static_table_fallback"
             tr = np.maximum(df["high"] - df["low"], np.abs(df["high"] - df["close"].shift(1)))
-            atr = float(tr.tail(100).mean()) if len(tr) > 100 else (close_p * 0.01)
+            atr = float(tr.median()) if len(tr) > 0 else (close_p * 0.01)
             sl_atr_mult = float(locked_params.get("sl_atr_mult", 2.0))
             r_dist_pts = max(1e-6, atr * max(0.5, sl_atr_mult))
-
-            commission_pts = close_p * 0.00006 if sym.endswith(("USD", "JPY", "CAD", "AUD", "EUR", "GBP")) else 0.0
-            total_friction_pts = spread_pts * 1.5 + commission_pts
-            cost_r = max(0.01, min(0.15, total_friction_pts / r_dist_pts))
+            commission_pts = commission_price(sym, close_p)
+            cost_r = (spread_pts + commission_pts) / r_dist_pts
 
             # Deduct asset-specific transaction friction
             net_pnls = [round(r - cost_r, 4) for r in raw_pnls]
@@ -86,6 +105,7 @@ class SisterAssetTransferTester:
                 "win_rate": perf["win_rate"],
                 "max_drawdown_pct": perf["max_drawdown_pct"],
                 "friction_r": round(cost_r, 4),
+                "spread_source": spread_source,
                 "passed_hurdle": passed,
             }
 
