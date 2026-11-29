@@ -1,0 +1,1 @@
+{"comment":"Demo catalog for examples/DEMO_EURUSD_H1_DONCHIAN_TREND.md. Register real datasets with tools/ingest_catalog.py; see data/README.md.","datasets":[{"catalog_id":"EURUSD_H1_DEMO","note":"placeholder entry so the demo candidate passes schema validation; no data ships with the framework","source_tz":"UTC","symbol":"EURUSD","timeframe":"H1"}]}
