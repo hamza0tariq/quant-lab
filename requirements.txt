@@ -11,6 +11,9 @@
 #   requests — skills/_archive/institutional-flow-tracker scripts
 #   pyarrow — implicit: pandas parquet engine (quant_core/data/loader.py)
 #   uvicorn — implicit: FastAPI server (launch_quant_lab.bat, deploy/)
+#   httpx2 — starlette TestClient transport for tests/test_control_plane.py
+#     and tests/test_phase3_ui.py (added 2026-11-29; without it those suites
+#     error at collection on current starlette)
 # Excluded: numba (only in excluded _backups/legacy_crypto), matplotlib /
 # openpyxl / python-dotenv (no imports in kept tree).
 #
@@ -22,6 +25,7 @@
 
 fastapi==0.165.0
 graphifyy==0.9.122
+httpx2==2.16.2
 markitdown==0.1.9
 numpy==2.5.5
 pandas==3.1.1
