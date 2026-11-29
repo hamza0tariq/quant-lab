@@ -34,7 +34,15 @@ jobs:
           fi
 
       - name: Candidate schema validation (fail-closed)
-        run: python tools/validate_candidates.py --candidates strategies/candidate
+        # Candidates live in the private companion repo (2026-11-29 split);
+        # on the public repo the directory is absent and the step is skipped.
+        # On lab machines with the private repo symlinked in it still runs.
+        run: |
+          if [ -d strategies/candidate ]; then
+            python tools/validate_candidates.py --candidates strategies/candidate
+          else
+            echo "strategies/candidate absent (public framework repo) — skipping"
+          fi
 
       - name: Hermetic test suite
         run: python -m pytest tests/ -q

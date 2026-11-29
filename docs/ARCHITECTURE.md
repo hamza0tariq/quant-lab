@@ -6,11 +6,22 @@ so switching agents mid-work needs zero extra work — open the same repo +
 Drive + VM and continue. Tool-level detail: `docs/TOOL_MAP.md`. Sync
 discipline: `docs/SYNC_MODEL.md`. Flows: `docs/DATA_FLOW.md`.
 
+> **Repository split (2026-11-29).** This public repository holds the
+> framework only: engine, control plane, dashboard, tools, tests, skills,
+> and docs. Strategy candidates (`strategies/`), the research
+> knowledgebase (`knowledgebase/`), doctrine documents (`docs/MATEO_*.md`),
+> the populated data catalog (`data/catalog.json`, `data/chromosomes/`),
+> and run reports live in a **separate private companion repository**.
+> On machines that run the full lab, the private repo is cloned alongside
+> this one and its directories are symlinked in (`.gitignore` guarantees
+> they are never committed here). The framework runs standalone with your
+> own candidates and data.
+
 ## 1. Components
 
 | Component | What it holds / does | Notes |
 |---|---|---|
-| **GitHub** — private repo `hamza0tariq/quant-lab` | Source of truth for **code, skills, candidates, docs, knowledgebase `.md`, hypotheses**. Every agent clones/pulls the same repo; workers pin a commit per job so any run is reproducible. | Candidates: `strategies/candidate/*.md` (CandidateSpec v6). Skills: `skills/*/SKILL.md`. Secrets and candle data **never** enter Git (`.gitignore`). |
+| **GitHub** — public repo `hamza0tariq/quant-lab` + private companion repo | Source of truth split in two: this public repo holds **code, skills, docs**; the private companion holds **candidates, knowledgebase `.md`, doctrine docs, populated catalog, hypotheses**. Every agent clones/pulls both; workers pin a commit per job so any run is reproducible. | Candidates: `strategies/candidate/*.md` (CandidateSpec v6, private repo, symlinked in locally). Skills: `skills/*/SKILL.md`. Secrets and candle data **never** enter Git (`.gitignore`). |
 | **Google Drive** — folder `Quant Lab/` | **Candle data, run outputs, ledger exports, raw research.** `data/catalog.json` in Git points at Drive paths (`Quant Lab/data/cleaned/`, `Quant Lab/data/binance_futures/`). | Synced/mounted on the owner's desktop, so desktop agents see data/outputs/exports as local files. |
 | **VM** — AWS EC2, tailnet `100.116.67.44` | **Control plane**: API + dashboard (:8765), MCP (:8766), SQLite ledger (engine ledger + control DB), job execution, nightly ledger export. Single-writer ledger via the API. | Ubuntu, 2 vCPU / 1 GiB RAM, 30 GB EBS. Services bound to the tailnet IP only. VM holds working data slices only — canonical payloads stay in Drive. |
 | **Agent sandboxes** | Ephemeral compute (Muse sandbox, other agent sandboxes) for heavy jobs (ingest scans, KB rebuilds, audits). | Sandboxes are disposable; results must land in Git/Drive/ledger — never sandbox-only state. |

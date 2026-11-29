@@ -9,7 +9,8 @@ continue. Nothing important ever lives only in one agent's chat or sandbox.
 
 | State | Home | Notes |
 |---|---|---|
-| Code, skills, candidates, docs, knowledgebase `.md`, hypotheses | **Git** (private GitHub repo) | Source of truth. Every agent clones/pulls the same repo; workers pin a commit per job (§12). Skills are `skills/*/SKILL.md`; candidates are `strategies/candidate/*.md` (CandidateSpec v6). |
+| Code, skills, docs | **Git** (public GitHub repo `hamza0tariq/quant-lab`) | Source of truth for the framework. Every agent clones/pulls it; workers pin a commit per job (§12). Skills are `skills/*/SKILL.md`. |
+| Candidates, knowledgebase `.md`, doctrine docs, populated catalog, hypotheses | **Git** (private companion repo) | Split out 2026-11-29. Cloned alongside the public repo on lab machines and symlinked in (`strategies/`, `knowledgebase/`, `docs/MATEO_*.md`, `data/catalog.json`, …); `.gitignore` in the public repo guarantees the symlinks are never committed publicly. Candidates are `strategies/candidate/*.md` (CandidateSpec v6). |
 | Candle data, run outputs, ledger exports, raw research | **Google Drive** (`Quant Lab/…`) | Drive is synced/mounted on the owner's desktop, so desktop agents see data, outputs and exports as local files. Candle payloads never enter Git (see `data/README.md`); `data/catalog.json` in Git points at Drive paths. |
 | Live operational state: SQLite ledger, job queue, API/dashboard | **VM** (control plane) | Single-writer ledger via the API; **nightly export to Drive/Git** so VM loss loses nothing (plan §13). |
 | Secrets | VM secret store / env vars; per-agent vaults elsewhere | Never in Git, never in chat, never in candidate/dossier files. Repo ships shapes only: `config/*.example.json`, `.env.example` (names only). |

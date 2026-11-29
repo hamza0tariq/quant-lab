@@ -1,106 +1,111 @@
-# QUANT LAB UPGRADED: 24/7 AUTONOMOUS STRATEGY ENGINE
-## Protocol v4.0 Headless Multi-Account Cloud Architecture
+# Quant Lab — a mechanical strategy-validation framework
 
----
+Quant Lab is an open-source framework for **validating trading-strategy
+hypotheses with institutional-grade statistical discipline**. It is a
+research and validation lab only: there is no live-trading or
+order-execution code in this repository, by design.
 
-### 1. Directory Tree & Architecture
+The core idea: a deterministic engine computes, agents and humans never
+hand-calculate. Every candidate strategy is described by a structured,
+schema-validated spec; every verdict comes from numeric gates applied to
+tool outputs; every run records its code commit, dataset version,
+parameters, and seed so results are reproducible and auditable.
 
-```text
-C:\Users\Hamza\Desktop\Quant Lab Upgraded\
-├── agent/                          # Conversational AI Agent Core
-│   ├── agent_core.py               # Main agent reasoning loop (natural language interface)
-│   ├── telegram_bot.py             # Telegram interface (chat, voice, PDFs, URLs, alerts)
-│   ├── command_router.py           # Routes conversational requests to internal tools/skills
-│   └── prompt_templates.py         # Institutional extraction & quantitative review prompts
-│
-├── ai_engine/                      # Multi-Account Google AI Pool & Failover
-│   ├── account_manager.py          # Round-robin rotation across multiple Google accounts
-│   ├── gemini_cli_driver.py        # Subprocess driver for Gemini CLI (OAuth / AI Pro)
-│   ├── antigravity_driver.py       # Subprocess driver for Antigravity CLI / fallback engine
-│   └── quota_tracker.py            # Tracks 429s, token rates, cooldown periods, & failover
-│
-├── intake/                         # Multi-Modal Research & Ingestion Pipeline
-│   ├── scrapers/
-│   │   ├── youtube_watcher.py      # RSS feed watcher for YouTube channels/shorts
-│   │   ├── ssrn_scraper.py         # Scrapes academic papers & abstracts (SSRN, arXiv)
-│   │   └── web_scraper.py          # General quantitative finance blog/article scraper
-│   ├── parsers/
-│   │   ├── transcript_parser.py    # Downloads and cleans video subtitles via youtube_transcript_api
-│   │   ├── pdf_extractor.py        # Extracts structured text from uploaded research PDFs (markitdown)
-│   │   └── rule_synthesizer.py     # Prepares sanitized text dossiers for AI strategy extraction
-│   └── ledger/
-│       └── ingestion_ledger.json   # Persistent hash-deduplicated registry of ingested media/papers
-│
-├── quant_core/                     # Scientific Quantitative & Backtesting Engine
-│   ├── baseline/
-│   │   └── raw_evaluator.py        # Phase 2: Raw 0-indicator economic baseline ($EV > 0 check)
-│   ├── validation/
-│   │   ├── adaptive_wfo.py         # Dynamic cross-validation topology selector (Rolling vs Expanding)
-│   │   ├── statistical_tests.py    # Dynamic sample size, t-statistic (t >= 2.0), & p-value hurdle
-│   │   └── friction_auditor.py     # Friction margin of safety (Average Trade >= 2x-3x spread+comm)
-│   ├── d1_engine/
-│   │   ├── multi_decade_wfo.py     # 20+ year multi-decade WFO (2000-2025) for D1 daily bars
-│   │   ├── basket_evaluator.py     # Cross-sectional universe pooling (multi-asset macro validation)
-│   │   └── block_bootstrap.py     # Stationary block bootstrap resampling for D1 returns
-│   └── mt5_headless/
-│       ├── wine_runner.py          # Headless Wine 9.x + Xvfb process orchestrator on Linux
-│       ├── ini_generator.py        # Generates tester.ini configs for 100% real tick execution
-│       └── parity_auditor.py       # Compares MT5 Strategy Tester report 1:1 with Python metrics
-│
-├── strategies/                     # Strategy Lifecycle Repository
-│   ├── candidate/                  # Newly extracted JSON strategy descriptors awaiting testing
-│   ├── validated/                  # TIER-1 QUALIFIED strategies (production-ready dossiers)
-│   └── rejected/                   # FAILED strategies with full autopsy cards & failure reasons
-│
-├── knowledgebase/                  # Permanent Long-Term Quant Memory
-│   ├── transcripts/                # Raw and formatted transcripts from video intake
-│   ├── papers/                     # Downloaded SSRN/arXiv research papers (PDFs & extracted text)
-│   └── dossiers/                   # Formatted Markdown dossiers with mathematical formulas
-│
-├── web_dashboard/                  # Tailscale-Secured Web Control Center
-│   ├── backend/
-│   │   ├── server.py               # FastAPI server (REST API + WebSocket log streamer)
-│   │   └── routes.py               # Endpoints for intake, queue status, logs, & strategy cards
-│   └── frontend/
-│       ├── index.html              # Modern, ultra-lightweight responsive dashboard (Alpine.js/Tailwind)
-│       └── app.js                  # Real-time WebSocket connection to backend runner
-│
-├── config/                         # System Configurations
-│   ├── channels.json               # Monitored YouTube channels, playlists, & check intervals
-│   ├── accounts.json               # Google accounts pool registry & auth profiles
-│   ├── telegram.json               # Bot token, authorized chat IDs, & notification flags
-│   └── lab_config.json             # Protocol thresholds (EV, WFE, Sharpe, t-stat, friction)
-│
-├── deploy/                         # Azure Cloud Deployment Scripts
-│   ├── azure/
-│   │   ├── setup_ubuntu.sh         # One-click Ubuntu 24.04 setup (Python, Wine 9.x, Xvfb, MT5)
-│   │   ├── setup_tailscale.sh      # Headless Tailscale setup script ($0 secure mesh access)
-│   │   └── quantlab.service        # Systemd daemon service unit for 24/7 background execution
-│   └── docker/                     # Optional containerized headless testing environment
-│
-└── temp/                           # Protocol-mandated scratch directory for intermediate runs
+## What it does
+
+- **Candidate specs (CandidateSpec v6)** — one Markdown file per strategy
+  hypothesis with typed YAML frontmatter: rules, sessions (IANA timezones,
+  DST-aware), cost model, and a mandatory *Edge Brief* (mechanism, driver
+  class, verbatim source provenance, expected signature, falsification
+  conditions). Malformed candidates fail closed before any computation.
+- **Dual-track validation** — every edge is judged twice, under two
+  independent geometry profiles (a short-horizon "Sprint" profile and a
+  longer-horizon "Harvest" profile), each with its own scorecard, dossier,
+  and lifecycle state.
+- **Honest statistics** — nested (purged) cross-validation for parameter
+  selection, deflated Sharpe ratio with an honest count of all trials
+  (including failed variants), Holm/Benjamini–Hochberg multiple-testing
+  control, block-bootstrap confidence intervals, and a governed holdout
+  vault with a hard access budget.
+- **Realistic friction** — per-bar spreads, commissions, swap (including
+  triple-Wednesday), gap-through-stop fills, and latency are modelled
+  before any expectancy number is reported. Gross expectancy that does not
+  survive costs is rejected, with a structured rejection taxonomy
+  (`EDGE_FALSE`, `COST_KILLED`, `LOW_N`, `DATA_MISSING`,
+  `IMPLEMENTATION_WRONG`, …) so only genuinely falsified edges are closed.
+- **Multi-agent control plane** — a FastAPI service + web dashboard and an
+  MCP server expose the lab to humans and AI agents alike: submit
+  structured job specs, query the knowledgebase, read dossiers, and audit
+  the ledger. Validation jobs require explicit owner approval; agents can
+  propose, never self-approve.
+- **Research intake pipeline** — capture → normalize → enrich → index
+  tooling for turning papers, transcripts, and notes into a queryable,
+  graph-indexed knowledgebase that feeds candidate generation.
+
+## Architecture
+
+| Component | Role |
+|---|---|
+| `quant_core/` | Deterministic validation engine: evaluators, friction model, statistical gates, vault governance |
+| `control_plane/` | FastAPI API + MCP server, SQLite ledger, job queue, chat router |
+| `web_dashboard/` | Browser UI for candidates, runs, dossiers, ledger, knowledgebase |
+| `intake/`, `agent/`, `ai_engine/` | Research ingestion (papers/transcripts) and agent drivers |
+| `skills/` | Agent playbooks (`SKILL.md`) + shared numeric policy (`skills/_shared/quant_constants.yaml`) |
+| `tools/` | Catalog ingest, candidate validation, KB pipeline, audit/recompute utilities |
+| `tests/` | Hermetic pytest suite (no network, no private data) |
+
+Deeper docs: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md),
+[`docs/TOOL_MAP.md`](docs/TOOL_MAP.md),
+[`docs/SYNC_MODEL.md`](docs/SYNC_MODEL.md),
+[`docs/SETUP.md`](docs/SETUP.md).
+
+## Quickstart
+
+Requires Python 3.12.
+
+```bash
+git clone https://github.com/hamza0tariq/quant-lab.git
+cd quant-lab
+python3.12 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python -m pytest tests/ -q
 ```
 
----
+Run the control plane locally:
 
-### 2. Local Windows Control & Launch Tools
+```bash
+.venv/bin/uvicorn control_plane.api:app --host 127.0.0.1 --port 8765
+```
 
-To run, test, and manage Quant Lab Upgraded locally on Windows:
+Candle data does not live in Git (see [`data/README.md`](data/README.md)):
+register your own datasets with `tools/ingest_catalog.py`, which is
+fail-closed — every dataset must declare its source timezone or ingest
+refuses it.
 
-- **`launch_quant_lab.bat`**: Universal master launcher with interactive terminal menu or CLI mode.
-  - Interactive menu: Double-click or execute `.\launch_quant_lab.bat`
-  - Direct CLI launch:
-    - `.\launch_quant_lab.bat web` - Starts FastAPI Web Dashboard (`http://localhost:8000`) and opens browser automatically.
-    - `.\launch_quant_lab.bat test` - Runs the full 20-test subsystem verification suite.
-    - `.\launch_quant_lab.bat daemon` - Boots the 24/7 autonomous Master Daemon.
-    - `.\launch_quant_lab.bat bot` - Starts the standalone Telegram Bot handler.
-    - `.\launch_quant_lab.bat status` - Displays instant cluster health, keyword status, and AI accounts pool.
-    - `.\launch_quant_lab.bat reset` - Resets strategy counter to `STRAT-001` and cleans temp scratch files.
+Write your first candidate from
+[`docs/CANDIDATE_STRATEGY_TEMPLATE.md`](docs/CANDIDATE_STRATEGY_TEMPLATE.md)
+and validate its schema with:
 
-- **`test_quant_lab.bat`**: 1-click test launcher for fast regression checks.
-  - Verifies Common, AI Engine, Intake, Quant Core, Agent, Web Dashboard, and Master Daemon.
-  - Total test suite: 20/20 unit and integration tests passing.
+```bash
+.venv/bin/python tools/validate_candidates.py --candidates strategies/candidate
+```
 
-- **Diagnostic Tools (`tools/`):**
-  - `python tools/status.py`: Quick formatted terminal telemetry readout.
-  - `python tools/reset.py`: Zero-state re-initializer.
+## Scope and non-goals
+
+- **Validation only.** No broker connectivity, no order placement, no
+  portfolio execution. A `QUALIFIED` verdict means "survived this lab's
+  gates", not "trade this".
+- **No market data included.** Bring your own; the catalog format and
+  ingest tooling are provided.
+- **Strategy data and the research knowledgebase are maintained in a
+  separate private repository** and are not part of this project. The
+  framework is complete and usable without them.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). In short: numbers only from tool
+outputs, fail closed, no secrets or data in Git, tests must stay hermetic.
+
+## License
+
+[MIT](LICENSE) © 2026 Hamza Tariq.

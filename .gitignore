@@ -1,8 +1,10 @@
-# Quant Lab — .gitignore (Phase 0, 2026-11-28)
+# Quant Lab — .gitignore (Phase 0, 2026-11-28; split update 2026-11-29)
 # Base: audit part1 §B3 draft. Adaptations vs B3 (see Phase 0 report):
-#  - !data/catalog.json uncommented (placeholder catalog ships in Git)
-#  - explicit exceptions so strategies/candidate/*.md and tools/*.py are never ignored
+#  - explicit exception so tools/*.py are never ignored
 #  - data payload dirs use /* + !.gitkeep so empty scaffolding stays tracked
+#  - 2026-11-29: strategies/, knowledgebase/, reports/, doctrine docs and the
+#    populated data catalog moved to a private companion repo (symlinked in
+#    locally, ignored here — see private-companion section at the bottom)
 #  - queue/ ignores runtime JSON only (B3 ignored the whole tree) so .gitkeep scaffolding is tracked
 #  - reports/ generated outputs ignored, .gitkeep scaffolding tracked
 #  - graphify snapshot ignore narrowed to the two excluded snapshots (2026-10-28, 2026-11-19);
@@ -25,9 +27,8 @@ config/*.local.json
 id_rsa*
 *credentials*
 *secret*
-# Benign knowledgebase files with "secret" in video titles (audit B1) — not credentials:
-!knowledgebase/01_research_intake_and_sources/video_notes/cFcbh1tDau0_The_secret_to_successful_trading_is_public_trading.md
-!knowledgebase/01_research_intake_and_sources/video_transcripts/shorts/20_4KEOkTDvjss_the_secret_is_building_a_portfolio_of_strateg.txt
+# (Knowledgebase "secret"-title exceptions removed in the 2026-11-29 split:
+# the knowledgebase now lives in the private companion repo.)
 
 # --- Data & runtime state (Drive / VPS only) ---
 data/cleaned/*
@@ -63,8 +64,8 @@ reports/**/*.json
 reports/**/*.csv
 reports/**/*.md
 !reports/**/.gitkeep
-# Keep the placeholder data catalog tracked (populated from measured facts in Phase 1):
-!data/catalog.json
+# data/catalog.json moved to the private companion repo in the 2026-11-29
+# split (see private-companion section below); symlinked in locally only.
 
 # --- Build / cache artefacts ---
 __pycache__/
@@ -94,12 +95,24 @@ Thumbs.db
 .idea/
 
 # --- Explicit keeps (must never be ignored) ---
-!strategies/candidate/*.md
-!strategies/candidate/.gitkeep
 !tools/*.py
-!data/catalog.json
 !data/README.md
+
+# --- Private companion repo content (2026-11-29 split) ---
+# Strategy candidates, knowledgebase, doctrine docs, populated catalog and
+# run reports live in a separate private repository. Locally they are
+# symlinked into this checkout so the lab keeps working; they must NEVER
+# be committed to this public repo. (No trailing slash: also matches the
+# symlink itself, which git sees as a file.)
+/strategies
+/knowledgebase
+/reports
+/docs/MATEO_*.md
+/data/catalog.json
+/data/chromosomes
+/data/ingest_report.md
+/validation_report.json
+/validation_report.md
 
 # Ingestion ledgers: runtime state, may embed URLs/IDs (audit S7) — owner review before tracking
 intake/ledger/ingestion_ledger.json
-knowledgebase/01_research_intake_and_sources/ingestion_ledger.json
