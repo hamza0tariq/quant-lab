@@ -12,7 +12,7 @@ Directives:
 import os
 from typing import Dict, Any
 
-USER_HOME = os.environ.get("USERPROFILE", r"C:\Users\Hamza")
+USER_HOME = os.environ.get("USERPROFILE", r"C:\Users\<user>")
 DEFAULT_CONFIG_DIR = os.path.join(USER_HOME, r"Desktop\Quant Lab\data\mt5_configs")
 DEFAULT_REPORTS_DIR = os.path.join(USER_HOME, r"Desktop\Quant Lab\reports\mt5")
 

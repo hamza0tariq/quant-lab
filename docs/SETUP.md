@@ -17,7 +17,7 @@ skills.
 - **Google Drive access** to the `Quant Lab/` folder (candle data,
   outputs, ledger exports). Desktop: Drive synced/mounted locally.
   App surfaces: Drive connector / shared folder.
-- **Tailscale** membership (to reach the VM at `100.116.67.44`) — required
+- **Tailscale** membership (to reach the VM at `127.0.0.1`) — required
   for the VM API (:8765) and MCP (:8766); not required for local-only work.
 - **A lab API key** issued by the owner (for MCP/API calls). The key lives
   in the VM `~/.quant-lab/env` and in your local env as
@@ -74,7 +74,7 @@ python tools/validate_candidates.py --candidates strategies/candidate --lab-root
 python -m pytest tests/ -q
 
 # 4. VM liveness (needs Tailscale; no auth required)
-curl http://100.116.67.44:8765/health
+curl http://127.0.0.1:8765/health
 # → {"status":"ok","commit":"<deployed commit>"}
 ```
 
@@ -94,7 +94,7 @@ Or via the VM API (needs `QUANT_LAB_API_KEY`):
 
 ```bash
 curl -H "X-API-Key: $QUANT_LAB_API_KEY" \
-  "http://100.116.67.44:8765/api/kb/search?q=london%20open%20sweep&limit=5"
+  "http://127.0.0.1:8765/api/kb/search?q=london%20open%20sweep&limit=5"
 ```
 
 Or via MCP `search_knowledgebase` (configs in `docs/mcp/`). Results come

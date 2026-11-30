@@ -1,1 +1,1 @@
-{"mcpServers":{"quant-lab":{"headers":{"X-API-Key":"${QUANT_LAB_API_KEY}"},"type":"http","url":"http://100.116.67.44:8766/mcp"}}}
+{"mcpServers":{"quant-lab":{"headers":{"X-API-Key":"${QUANT_LAB_API_KEY}"},"type":"http","url":"http://127.0.0.1:8766/mcp"}}}

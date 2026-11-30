@@ -2,7 +2,7 @@
 
 ## VM dashboard (full control surface)
 
-Served by `control_plane.api` at `GET /` on `http://100.116.67.44:8765/`
+Served by `control_plane.api` at `GET /` on `http://127.0.0.1:8765/`
 (Tailscale only; **no login** — owner decision 2026-11-29: the security
 boundary is Tailscale membership, bind stays on the tailnet IP only,
 never public. Set `QUANT_LAB_DASHBOARD_AUTH=basic` in the VM env to
@@ -69,7 +69,7 @@ Quant Lab space" refreshes on demand.
 rsync -az --exclude .state --exclude '*.db' --exclude __pycache__ \
   <repo>/ ubuntu@<vm>:quant-lab-repo/
 sudo systemctl restart quantlab-api quantlab-mcp
-curl -s http://100.116.67.44:8765/health
+curl -s http://127.0.0.1:8765/health
 ```
 
 No new dependencies (chat transport is stdlib `urllib`).

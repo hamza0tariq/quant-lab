@@ -16,7 +16,7 @@ import time
 from typing import Dict, Any, List, Optional
 import pandas as pd
 
-USER_HOME = os.environ.get("USERPROFILE", r"C:\Users\Hamza")
+USER_HOME = os.environ.get("USERPROFILE", r"C:\Users\<user>")
 MT5_TERMINAL_PATH = r"C:\Program Files\MetaTrader 5\terminal64.exe"
 METAEDITOR_PATH = r"C:\Program Files\MetaTrader 5\metaeditor64.exe"
 DATA_DIR = os.path.join(USER_HOME, r"AppData\Roaming\MetaQuotes\Terminal\D0E8209F77C8CF37AD8BF550E51FF075")

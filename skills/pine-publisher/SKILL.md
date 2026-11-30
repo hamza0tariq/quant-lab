@@ -3,9 +3,9 @@ name: pine-publisher
 description: Use when preparing Pine Scripts for TradingView community or private publication, generating release notes, script descriptions, tooltips, and compliance checks.
 ---
 
-> **Pine Script Suite Root:** `C:\Users\Hamza\Desktop\Quant Lab\tools\pinescript-agents\`
-> **Reference Docs:** `C:\Users\Hamza\Desktop\Quant Lab\tools\pinescript-agents\docs\`
-> **Templates:** `C:\Users\Hamza\Desktop\Quant Lab\tools\pinescript-agents\templates\`
+> **Pine Script Suite Root:** `C:\Users\<user>\Desktop\Quant Lab\tools\pinescript-agents\`
+> **Reference Docs:** `C:\Users\<user>\Desktop\Quant Lab\tools\pinescript-agents\docs\`
+> **Templates:** `C:\Users\<user>\Desktop\Quant Lab\tools\pinescript-agents\templates\`
 
 
 # Pine Script Publisher

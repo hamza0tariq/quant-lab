@@ -68,7 +68,7 @@ the loader resolves catalog basenames inside `QUANT_LAB_DATA_DIR`.
 ## 4. MCP config to the VM
 
 Desktop agents reach the VM control plane over Tailscale. The MCP server
-is **HTTP JSON-RPC** at `http://100.116.67.44:8766/mcp` with header
+is **HTTP JSON-RPC** at `http://127.0.0.1:8766/mcp` with header
 `X-API-Key` (owner-issued per agent; the value lives in your local env as
 `QUANT_LAB_API_KEY`, never in Git).
 
@@ -95,7 +95,7 @@ engine locally against the clone + Drive data — same code, same catalog.
 python -c "import quant_core"   # import smoke
 python tools/validate_candidates.py --candidates strategies/candidate --lab-root .
 python -m pytest tests/ -q
-curl.exe http://100.116.67.44:8765/health   # VM liveness (Tailscale; no auth)
+curl.exe http://127.0.0.1:8765/health   # VM liveness (Tailscale; no auth)
 ```
 
 All four must pass before real work. Candidates under `_manual_review/`

@@ -3,9 +3,9 @@ name: pine-backtester
 description: Use when adding strategy testing, trade analysis tables, custom equity curves, drawdown trackers, or statistical validation within TradingView Pine Script.
 ---
 
-> **Pine Script Suite Root:** `C:\Users\Hamza\Desktop\Quant Lab\tools\pinescript-agents\`
-> **Reference Docs:** `C:\Users\Hamza\Desktop\Quant Lab\tools\pinescript-agents\docs\`
-> **Templates:** `C:\Users\Hamza\Desktop\Quant Lab\tools\pinescript-agents\templates\`
+> **Pine Script Suite Root:** `C:\Users\<user>\Desktop\Quant Lab\tools\pinescript-agents\`
+> **Reference Docs:** `C:\Users\<user>\Desktop\Quant Lab\tools\pinescript-agents\docs\`
+> **Templates:** `C:\Users\<user>\Desktop\Quant Lab\tools\pinescript-agents\templates\`
 
 
 # Pine Script Backtester

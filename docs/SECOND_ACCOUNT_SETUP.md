@@ -59,7 +59,7 @@ Drive, or Tailscale access — reconnect each once, then it works on the
 - [ ] **Google Drive:** connect Drive; verify the `Quant Lab/` folder is
       visible (share it to this Google account if needed, as in (a)).
 - [ ] **Tailscale:** join this Muse instance to the tailnet (owner
-      approves the join); verify `curl http://100.116.67.44:8765/health`
+      approves the join); verify `curl http://127.0.0.1:8765/health`
       returns `{"status":"ok",…}`.
 - [ ] **Lab API key:** owner issues a per-agent `QUANT_LAB_API_KEY` for
       MCP/API calls (stored in that instance's env/vault, never in Git).

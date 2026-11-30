@@ -3,9 +3,9 @@ name: pine-optimizer
 description: Use when optimizing Pine Script execution speed, memory footprint, reducing redundant calculations, or organizing user input panels and chart visual hierarchy.
 ---
 
-> **Pine Script Suite Root:** `C:\Users\Hamza\Desktop\Quant Lab\tools\pinescript-agents\`
-> **Reference Docs:** `C:\Users\Hamza\Desktop\Quant Lab\tools\pinescript-agents\docs\`
-> **Templates:** `C:\Users\Hamza\Desktop\Quant Lab\tools\pinescript-agents\templates\`
+> **Pine Script Suite Root:** `C:\Users\<user>\Desktop\Quant Lab\tools\pinescript-agents\`
+> **Reference Docs:** `C:\Users\<user>\Desktop\Quant Lab\tools\pinescript-agents\docs\`
+> **Templates:** `C:\Users\<user>\Desktop\Quant Lab\tools\pinescript-agents\templates\`
 
 
 # Pine Script Optimizer

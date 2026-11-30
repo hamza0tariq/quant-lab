@@ -8,10 +8,10 @@ description: Use when developing, debugging, converting, or optimizing TradingVi
 ## Overview
 A comprehensive TradingView Pine Script v6 development environment powered by specialized modular agents. Enables designing, writing, debugging, backtesting, and publishing production-grade TradingView indicators and strategies, analyzing YouTube trading videos, and setting up automated broker execution via TradersPost webhooks.
 
-> **Pine Script Suite Root:** `C:\Users\Hamza\Desktop\Quant Lab\tools\pinescript-agents\`  
-> **Reference Documentation:** `C:\Users\Hamza\Desktop\Quant Lab\tools\pinescript-agents\docs\`  
-> **Templates Library:** `C:\Users\Hamza\Desktop\Quant Lab\tools\pinescript-agents\templates\`  
-> **Chart Patterns Encyclopedia:** `C:\Users\Hamza\Desktop\Quant Lab\tools\pinescript-agents\thepatternsite\`
+> **Pine Script Suite Root:** `C:\Users\<user>\Desktop\Quant Lab\tools\pinescript-agents\`  
+> **Reference Documentation:** `C:\Users\<user>\Desktop\Quant Lab\tools\pinescript-agents\docs\`  
+> **Templates Library:** `C:\Users\<user>\Desktop\Quant Lab\tools\pinescript-agents\templates\`  
+> **Chart Patterns Encyclopedia:** `C:\Users\<user>\Desktop\Quant Lab\tools\pinescript-agents\thepatternsite\`
 
 ---
 
@@ -36,18 +36,18 @@ This suite is decomposed into 7 specialized capabilities that automatically acti
 ### 1. YouTube Video Strategy Extractor
 Extract transcripts and decompose strategies directly from YouTube videos:
 ```powershell
-python "C:\Users\Hamza\Desktop\Quant Lab\tools\pinescript-agents\tools\video-analyzer.py" "<YOUTUBE_URL>"
+python "C:\Users\<user>\Desktop\Quant Lab\tools\pinescript-agents\tools\video-analyzer.py" "<YOUTUBE_URL>"
 ```
 
 ### 2. TradersPost Webhook Integration
 Generate TradersPost automated execution webhook payloads for TradingView alerts:
 ```powershell
-python "C:\Users\Hamza\Desktop\Quant Lab\tools\pinescript-agents\tools\traderspost-to-pine.py"
+python "C:\Users\<user>\Desktop\Quant Lab\tools\pinescript-agents\tools\traderspost-to-pine.py"
 ```
 
 ### 3. Bulkowski Chart & Candlestick Patterns
 Consult verified statistical performance ranks, failure rates, and confirmation rules:
-- Located at: `C:\Users\Hamza\Desktop\Quant Lab\tools\pinescript-agents\thepatternsite\`
+- Located at: `C:\Users\<user>\Desktop\Quant Lab\tools\pinescript-agents\thepatternsite\`
 
 ---
 

@@ -65,7 +65,7 @@ path to get an export into Google Drive:
 1. From the Muse VM, copy the export dir off the quant VM over Tailscale:
    `scp -r` via the Tailscale proxy (same route as
    `~/workspace/quant-lab-import/ssh-vm.sh`), e.g.
-   `scp -r ubuntu@100.116.67.44:~/quant-lab-exports/<timestamp> ~/workspace/quant-lab-exports/`
+   `scp -r ubuntu@127.0.0.1:~/quant-lab-exports/<timestamp> ~/workspace/quant-lab-exports/`
 2. Upload that directory to the Drive folder "Quant Lab" with the Google
    Drive connector (`upload_file` per file, or the connector's folder upload
    if available).

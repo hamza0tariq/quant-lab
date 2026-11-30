@@ -3,9 +3,9 @@ name: pine-visualizer
 description: Use when analyzing trading concepts, chart setups, Bulkowski patterns, or YouTube trading videos to extract and specify Pine Script component architectures.
 ---
 
-> **Pine Script Suite Root:** `C:\Users\Hamza\Desktop\Quant Lab\tools\pinescript-agents\`
-> **Reference Docs:** `C:\Users\Hamza\Desktop\Quant Lab\tools\pinescript-agents\docs\`
-> **Templates:** `C:\Users\Hamza\Desktop\Quant Lab\tools\pinescript-agents\templates\`
+> **Pine Script Suite Root:** `C:\Users\<user>\Desktop\Quant Lab\tools\pinescript-agents\`
+> **Reference Docs:** `C:\Users\<user>\Desktop\Quant Lab\tools\pinescript-agents\docs\`
+> **Templates:** `C:\Users\<user>\Desktop\Quant Lab\tools\pinescript-agents\templates\`
 
 
 # Pine Script Visualizer

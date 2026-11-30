@@ -3,9 +3,9 @@ name: pine-debugger
 description: Use when troubleshooting Pine Script errors, repainting issues, runtime calculation bugs, compiler warnings, historical vs real-time discrepancies, or boundary limits.
 ---
 
-> **Pine Script Suite Root:** `C:\Users\Hamza\Desktop\Quant Lab\tools\pinescript-agents\`
-> **Reference Docs:** `C:\Users\Hamza\Desktop\Quant Lab\tools\pinescript-agents\docs\`
-> **Templates:** `C:\Users\Hamza\Desktop\Quant Lab\tools\pinescript-agents\templates\`
+> **Pine Script Suite Root:** `C:\Users\<user>\Desktop\Quant Lab\tools\pinescript-agents\`
+> **Reference Docs:** `C:\Users\<user>\Desktop\Quant Lab\tools\pinescript-agents\docs\`
+> **Templates:** `C:\Users\<user>\Desktop\Quant Lab\tools\pinescript-agents\templates\`
 
 
 # Pine Script Debugger

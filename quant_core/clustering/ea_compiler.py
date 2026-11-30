@@ -15,7 +15,10 @@ import time
 from typing import Dict, Any
 
 METAEDITOR_PATH = r"C:\Program Files\MetaTrader 5\metaeditor64.exe"
-DATA_DIR = r"C:\Users\Hamza\AppData\Roaming\MetaQuotes\Terminal\D0E8209F77C8CF37AD8BF550E51FF075"
+DATA_DIR = os.environ.get(
+    "MT5_DATA_DIR",
+    os.path.join(os.environ.get("USERPROFILE", r"C:\Users\<user>"), r"AppData\Roaming\MetaQuotes\Terminal\<terminal-id>"),
+)
 METAEDITOR_LOG = os.path.join(DATA_DIR, "logs", "metaeditor.log")
 
 

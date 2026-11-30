@@ -112,7 +112,7 @@ means the venv interpreter (Python 3.12).
 
 ## 3. Control plane (`control_plane/`) — VM only
 
-Two systemd services on the VM (tailnet `100.116.67.44`), bound to the
+Two systemd services on the VM (tailnet `127.0.0.1`), bound to the
 tailnet IP only — never public. API on **:8765**, MCP on **:8766**
 (`MCP_PORT`). Environment file: VM `~/.quant-lab/env` (chmod 600; values
 never in Git — see `.env.example` for names). Deployment:
@@ -132,7 +132,7 @@ same-origin `ql_dash` cookie for `/api` calls).
 `QUANT_LAB_DASHBOARD_AUTH=basic` re-enables HTTP Basic
 (`QUANT_LAB_DASH_USER` / `QUANT_LAB_DASH_PASSWORD`).
 
-### 3.1 HTTP API routes (`control_plane/api.py`, base `http://100.116.67.44:8765`)
+### 3.1 HTTP API routes (`control_plane/api.py`, base `http://127.0.0.1:8765`)
 
 | Route | What it does | Inputs → outputs |
 |---|---|---|
@@ -174,7 +174,7 @@ scorecards; the API never computes metrics.
 owner-provided, VM-env only, never logged or echoed; a missing key returns
 `backend_not_configured` (graceful). Every call logs one `chat_usage` row.
 
-### 3.2 MCP server (`control_plane/mcp_server.py`, base `http://100.116.67.44:8766`)
+### 3.2 MCP server (`control_plane/mcp_server.py`, base `http://127.0.0.1:8766`)
 
 Transport: **HTTP JSON-RPC** at `POST /mcp`, protocol `2024-11-05`,
 methods `initialize`, `tools/list`, `tools/call`. Same `X-API-Key` auth as

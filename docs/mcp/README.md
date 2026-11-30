@@ -1,12 +1,11 @@
 # MCP client configs — connect your agent to the VM (Phase 4)
 
 The VM runs an MCP server (`control_plane/mcp_server.py`) over **HTTP
-JSON-RPC** at `POST http://100.116.67.44:8766/mcp` (protocol `2024-11-05`;
+JSON-RPC** at `POST http://127.0.0.1:8766/mcp` (protocol `2024-11-05`;
 methods `initialize`, `tools/list`, `tools/call`). It exposes 7 tools:
 `search_knowledgebase`, `get_kb_entry`, `add_research`, `list_candidates`,
 `submit_validation`, `get_run`, `ledger_summary` — see `docs/TOOL_MAP.md`
-§3.2 for inputs. The server is reachable **only over Tailscale** (bound to
-the tailnet IP, never public).
+§3.2 for inputs. The server runs **locally** (bound to `127.0.0.1`, never public).
 
 ## The API key (read this first)
 
@@ -44,7 +43,7 @@ environment at launch.
   "mcpServers": {
     "quant-lab": {
       "type": "http",
-      "url": "http://100.116.67.44:8766/mcp",
+      "url": "http://127.0.0.1:8766/mcp",
       "headers": { "X-API-Key": "${QUANT_LAB_API_KEY}" }
     }
   }
@@ -63,7 +62,7 @@ Settings → MCP). Antigravity uses `serverUrl` for remote HTTP servers.
 {
   "mcpServers": {
     "quant-lab": {
-      "serverUrl": "http://100.116.67.44:8766/mcp",
+      "serverUrl": "http://127.0.0.1:8766/mcp",
       "headers": { "X-API-Key": "${QUANT_LAB_API_KEY}" }
     }
   }
@@ -84,7 +83,7 @@ streamable-HTTP servers and expands env vars in header values.
 {
   "mcpServers": {
     "quant-lab": {
-      "httpUrl": "http://100.116.67.44:8766/mcp",
+      "httpUrl": "http://127.0.0.1:8766/mcp",
       "headers": { "X-API-Key": "${QUANT_LAB_API_KEY}" }
     }
   }
@@ -98,10 +97,10 @@ connected with 7 tools.
 
 | Symptom | Likely cause |
 |---|---|
-| Connection refused / timeout | Not on the tailnet (start Tailscale), or the VM service is down (`quantlab-mcp.service`). Check `curl http://100.116.67.44:8765/health` first. |
+| Connection refused / timeout | Local control plane not running. Start it locally (see SETUP_DESKTOP.md), then check `curl http://127.0.0.1:8765/health` first. |
 | `401 missing or invalid X-API-Key` | `QUANT_LAB_API_KEY` unset in the agent's environment, or a stale/revoked key. Re-export and restart the agent. |
 | `503 API key auth not configured` | VM env missing `QUANT_LAB_API_KEY` — owner action on the VM (`~/.quant-lab/env`), then restart `quantlab-mcp`. |
-| Tools list empty | Wrong URL — must be exactly `http://100.116.67.44:8766/mcp` (note the `/mcp` path and port 8766, not 8765). |
+| Tools list empty | Wrong URL — must be exactly `http://127.0.0.1:8766/mcp` (note the `/mcp` path and port 8766, not 8765). |
 
 ## Rules that apply over MCP
 

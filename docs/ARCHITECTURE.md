@@ -23,7 +23,7 @@ discipline: `docs/SYNC_MODEL.md`. Flows: `docs/DATA_FLOW.md`.
 |---|---|---|
 | **GitHub** — public repo `hamza0tariq/quant-lab` + private companion repo | Source of truth split in two: this public repo holds **code, skills, docs**; the private companion holds **candidates, knowledgebase `.md`, doctrine docs, populated catalog, hypotheses**. Every agent clones/pulls both; workers pin a commit per job so any run is reproducible. | Candidates: `strategies/candidate/*.md` (CandidateSpec v6, private repo, symlinked in locally). Skills: `skills/*/SKILL.md`. Secrets and candle data **never** enter Git (`.gitignore`). |
 | **Google Drive** — folder `Quant Lab/` | **Candle data, run outputs, ledger exports, raw research.** `data/catalog.json` in Git points at Drive paths (`Quant Lab/data/cleaned/`, `Quant Lab/data/binance_futures/`). | Synced/mounted on the owner's desktop, so desktop agents see data/outputs/exports as local files. |
-| **VM** — AWS EC2, tailnet `100.116.67.44` | **Control plane**: API + dashboard (:8765), MCP (:8766), SQLite ledger (engine ledger + control DB), job execution, nightly ledger export. Single-writer ledger via the API. | Ubuntu, 2 vCPU / 1 GiB RAM, 30 GB EBS. Services bound to the tailnet IP only. VM holds working data slices only — canonical payloads stay in Drive. |
+| **VM** — AWS EC2, tailnet `127.0.0.1` | **Control plane**: API + dashboard (:8765), MCP (:8766), SQLite ledger (engine ledger + control DB), job execution, nightly ledger export. Single-writer ledger via the API. | Ubuntu, 2 vCPU / 1 GiB RAM, 30 GB EBS. Services bound to the tailnet IP only. VM holds working data slices only — canonical payloads stay in Drive. |
 | **Agent sandboxes** | Ephemeral compute (Muse sandbox, other agent sandboxes) for heavy jobs (ingest scans, KB rebuilds, audits). | Sandboxes are disposable; results must land in Git/Drive/ledger — never sandbox-only state. |
 | **Owner desktop** (Windows) | Local git clone + Drive mount + MCP config to the VM. Runs Claude Code and Antigravity. | Setup: `docs/SETUP_DESKTOP.md`. |
 | **Tailscale** (tailnet) | Private network connecting Muse's VM, the quant-lab VM, and the owner's devices. The **only** network path to the VM services. | No public exposure; no Cloudflare in v1. |
@@ -82,7 +82,7 @@ payloads are true UTC. Evidence and rejects: `data/ingest_report.md`.
 ## 4. Auth model
 
 - **Tailscale is the network boundary.** The VM binds API/MCP to its
-  tailnet IP (`100.116.67.44`) only — never a public interface. Only
+  tailnet IP (`127.0.0.1`) only — never a public interface. Only
   tailnet members can reach :8765/:8766 at all.
 - **Machine auth: `X-API-Key`.** `/api/*`, `/jobs*`, `POST /mcp` require
   header `X-API-Key` == `QUANT_LAB_API_KEY` (VM env). Unset key fails

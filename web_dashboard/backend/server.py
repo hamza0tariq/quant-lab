@@ -192,7 +192,7 @@ async def trigger_pipeline_run(req: PipelineRunRequest):
                     pass
             elif "EA_NAS100_H1_AFZAL_WAVY_BASE" in req.content:
                 ea_name = "EA_NAS100_H1_AFZAL_WAVY_BASE"
-                std_path = Path(r"C:\Users\Hamza\AppData\Roaming\MetaQuotes\Terminal\D0E8209F77C8CF37AD8BF550E51FF075\MQL5\Experts\Single Edge EAs\EA_NAS100_H1_AFZAL_WAVY_BASE.mq5")
+                std_path = Path(os.environ.get("MT5_EXPERTS_DIR", r"C:\Users\<user>\AppData\Roaming\MetaQuotes\Terminal\<terminal-id>\MQL5\Experts")) / "Single Edge EAs" / "EA_NAS100_H1_AFZAL_WAVY_BASE.mq5"
                 if std_path.exists():
                     try:
                         with open(std_path, "r", encoding="utf-8", errors="ignore") as f:

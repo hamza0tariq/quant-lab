@@ -44,7 +44,7 @@ ssh -i /path/to/your/key.pem azureuser@<VM_PUBLIC_IP>
 From your local Windows machine:
 ```powershell
 # Copy Quant Lab Upgraded folder to remote Azure VM
-scp -i /path/to/key.pem -r "C:\Users\Hamza\Desktop\Quant Lab Upgraded" azureuser@<VM_PUBLIC_IP>:/home/azureuser/quant-lab
+scp -i /path/to/key.pem -r "C:\Users\<user>\Desktop\Quant Lab Upgraded" azureuser@<VM_PUBLIC_IP>:/home/azureuser/quant-lab
 ```
 
 ### Step 3.3: Execute 1-Click Automated Setup Script
